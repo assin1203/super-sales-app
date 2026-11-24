@@ -36,6 +36,10 @@ class _MessagesPageState extends State<MessagesPage> {
   int _pageNum = 1;
   bool _hasMore = true;
 
+  /// 「未读」筛选下就地留下来的已读条目数：它们不算后端未读分页的进度，
+  /// 判定还有没有下一页时要从列表长度里扣掉
+  int _keptReadCount = 0;
+
   /// 请求代次：切筛选/刷新会自增，旧响应回来时代次不匹配就丢弃
   int _requestId = 0;
 
@@ -62,6 +66,7 @@ class _MessagesPageState extends State<MessagesPage> {
           ..addAll(page.items);
         _unread = page.unread;
         _pageNum = 1;
+        _keptReadCount = 0;
         _hasMore = _items.length < page.total;
         _error = null;
       });
@@ -87,7 +92,7 @@ class _MessagesPageState extends State<MessagesPage> {
         _pageNum += 1;
         _items.addAll(page.items);
         _unread = page.unread;
-        _hasMore = _items.length < page.total;
+        _hasMore = _items.length - _keptReadCount < page.total;
       });
     } on ApiException catch (e) {
       if (mounted && reqId == _requestId) showToast(context, e.displayMessage);
@@ -120,11 +125,40 @@ class _MessagesPageState extends State<MessagesPage> {
     }
   }
 
-  /// 点开详情：后端在详情接口里顺手置为已读，返回后重载一次保证红点准确
+  /// 点开详情：后端在详情接口里顺手置为已读，返回后同步列表
   Future<void> _openDetail(MessageItem item) async {
     await context.push('/messages/${item.id}');
     if (!mounted) return;
-    await _loadAll();
+    await _afterRead(item);
+  }
+
+  /// 读完一条后同步列表
+  ///
+  /// 「未读」筛选下不能整页重拉：后端只回未读，刚读过的那条会立刻从列表消失，
+  /// 想再看一遍就找不到了。这里就地把该条改成已读留在原位，只刷新未读数；
+  /// 其它筛选重拉即可（列表本身就含已读条目，读过的照样能点进去）。
+  Future<void> _afterRead(MessageItem item) async {
+    if (!_unreadOnly) {
+      await _loadAll();
+      return;
+    }
+    final index = _items.indexWhere((e) => e.id == item.id);
+    final wasUnread = index < 0 || !_items[index].read;
+    if (index >= 0 && wasUnread) {
+      setState(() {
+        _items[index] = _items[index].copyWith(read: true, readAt: DateTime.now());
+        _keptReadCount += 1;
+      });
+    }
+    // 已经读过的再点开只是回看，不再动未读数
+    if (!wasUnread) return;
+    try {
+      final unread = await messageApi.unreadCount();
+      if (mounted) setState(() => _unread = unread);
+    } on ApiException {
+      // 未读数拉不到就本地减一：红点宁可少一条，也不留已经读过的数字
+      if (mounted && _unread > 0) setState(() => _unread -= 1);
+    }
   }
 
   /// 列表点击：升级邀请不跳详情，直接弹升级二选一
@@ -144,7 +178,7 @@ class _MessagesPageState extends State<MessagesPage> {
       // 标记已读失败不影响主流程：下次刷新列表时红点会再对齐
     }
     if (!mounted) return;
-    await _loadAll();
+    await _afterRead(item);
   }
 
   @override
