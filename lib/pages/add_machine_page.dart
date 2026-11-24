@@ -66,6 +66,8 @@ class _AddMachinePageState extends State<AddMachinePage> {
   /// 上一次由机具档案自动回填的品牌/类型：换机号时只清这两个，保留业务员手选
   String? _autoBrandId;
   String? _autoTypeId;
+  /// 上一次由机具档案自动带出的流量费备注：换机号时只清这一条，保留业务员手填
+  String? _autoTrafficFee;
 
   /// 实名核对结果（姓名 + 身份证后 6 位查该客户已装机器），null = 还没核对
   InstalledMachines? _installed;
@@ -390,7 +392,7 @@ class _AddMachinePageState extends State<AddMachinePage> {
     }
   }
 
-  /// 把档案里的品牌/类型回填到下拉框
+  /// 把档案里的品牌/类型回填到下拉框、流量费回填到备注
   ///
   /// 只认字典里还启用着的项（停用就留给业务员手选）；已经手选过的不覆盖，
   /// 字典还没加载完（`_brands` / `_types` 为空）时留空，等 [_loadOptions] 回来再补一次。
@@ -407,14 +409,34 @@ class _AddMachinePageState extends State<AddMachinePage> {
       _typeId = typeId;
       _autoTypeId = typeId;
     }
+    // 台账填了流量费就带进「流量费备注」一起提交，业务员装机时不用再问一遍；
+    // 表单空着或仍是上一次自动带出的值才覆盖，业务员手填的不动
+    final trafficFee = profile.trafficFee;
+    if (trafficFee.isNotEmpty) {
+      final current = _trafficFeeCtrl.text.trim();
+      if (current.isEmpty || current == _autoTrafficFee) {
+        final text = '流量费 $trafficFee 元';
+        _autoTrafficFee = text;
+        _trafficFeeCtrl.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
   }
 
-  /// 换机号时清掉「上一次由档案回填」的品牌/类型，业务员手选的不动
+  /// 换机号时清掉「上一次由档案回填」的品牌/类型与流量费，业务员手填的不动
   void _clearAutoSelection() {
     if (_autoBrandId != null && _brandId == _autoBrandId) _brandId = null;
     if (_autoTypeId != null && _typeId == _autoTypeId) _typeId = null;
     _autoBrandId = null;
     _autoTypeId = null;
+    final autoTrafficFee = _autoTrafficFee;
+    if (autoTrafficFee != null &&
+        _trafficFeeCtrl.text.trim() == autoTrafficFee) {
+      _trafficFeeCtrl.clear();
+    }
+    _autoTrafficFee = null;
   }
 
   /// 扫码录入机器号：识别成功后回填输入框，并立刻查机具档案回带品牌/类型

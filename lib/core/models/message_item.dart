@@ -27,6 +27,21 @@ class MessageItem {
   final DateTime? readAt;
   final DateTime? createdAt;
 
+  /// 就地复制一条已读副本：未读筛选下读完消息不整页重拉，
+  /// 让读过的条目留在原位，用户还能点进去再看一遍
+  MessageItem copyWith({bool? read, DateTime? readAt}) {
+    return MessageItem(
+      id: id,
+      type: type,
+      typeName: typeName,
+      title: title,
+      content: content,
+      read: read ?? this.read,
+      readAt: readAt ?? this.readAt,
+      createdAt: createdAt,
+    );
+  }
+
   factory MessageItem.fromJson(Map<String, dynamic> json) {
     final type = (json['type'] as String?) ?? '';
     return MessageItem(
@@ -105,18 +120,101 @@ class MessageApply {
   }
 }
 
-/// 消息详情：消息本体 + 关联申请（`apply` 为 null 表示该类型没有业务详情可展示）
+/// 消息详情里的达标申请（`ref_type=pos_task`，消息类型 NEWBIE_SUBMIT）
+///
+/// 收件人是装机人 / 归属代理：点开要看得到「哪台机器、门店、流水进度」，
+/// 并且能就地通过或驳回（[canReview] 由后端按身份算好，前端只认这个开关）。
+class MessageNewbie {
+  const MessageNewbie({
+    required this.sn,
+    this.model = '',
+    this.merchantName,
+    this.amount = '0',
+    this.target = '0',
+    this.dueAt,
+    this.submittedAt,
+    this.qualifiedAt,
+    this.rejectReason,
+    this.myRole = 'none',
+    this.status = 'idle',
+    this.statusName = '',
+    this.canReview = false,
+  });
+
+  final String sn;
+  final String model;
+
+  /// 门店名称快照（自装机无申请单时为 null）
+  final String? merchantName;
+
+  /// 累计流水 / 达标门槛（后端字符串化，避免浮点误差）
+  final String amount;
+  final String target;
+
+  /// 达标截止时间
+  final DateTime? dueAt;
+  final DateTime? submittedAt;
+  final DateTime? qualifiedAt;
+
+  /// 最近一次驳回原因（已驳回时展示）
+  final String? rejectReason;
+
+  /// 当前用户身份：owner 归属用户 / installer 装机人 / agent 归属代理 / none 无关
+  final String myRole;
+
+  /// pending 待处理 / qualified 已达标 / rejected 已驳回 / idle 未提交
+  final String status;
+  final String statusName;
+
+  /// 是否显示「通过达标 / 驳回」按钮（仅待处理且有处理权时为 true）
+  final bool canReview;
+
+  /// 卡片标题用的门店名：缺失时退回机器型号
+  String get storeLabel {
+    final name = merchantName?.trim() ?? '';
+    return name.isEmpty ? model : name;
+  }
+
+  /// 是否已处理完（处理后卡片只读，显示结果）
+  bool get handled => status != 'pending';
+
+  factory MessageNewbie.fromJson(Map<String, dynamic> json) => MessageNewbie(
+        sn: json['sn'] as String? ?? '',
+        model: json['model'] as String? ?? '',
+        merchantName: json['merchantName'] as String?,
+        amount: '${json['amount'] ?? '0'}',
+        target: '${json['target'] ?? '0'}',
+        dueAt: _parseTime(json['dueAt']),
+        submittedAt: _parseTime(json['submittedAt']),
+        qualifiedAt: _parseTime(json['qualifiedAt']),
+        rejectReason: json['rejectReason'] as String?,
+        myRole: json['myRole'] as String? ?? 'none',
+        status: json['status'] as String? ?? 'idle',
+        statusName: json['statusName'] as String? ?? '',
+        canReview: json['canReview'] == true,
+      );
+}
+
+/// 消息详情：消息本体 + 关联业务对象（都为 null 表示该类型没有业务详情可展示）
 class MessageDetail {
-  const MessageDetail({required this.message, this.apply});
+  const MessageDetail({required this.message, this.apply, this.newbie});
 
   final MessageItem message;
+
+  /// 装机申请（`ref_type=pos_apply`）
   final MessageApply? apply;
+
+  /// 达标申请（`ref_type=pos_task`，消息类型 NEWBIE_SUBMIT）
+  final MessageNewbie? newbie;
 
   factory MessageDetail.fromJson(Map<String, dynamic> json) {
     return MessageDetail(
       message: MessageItem.fromJson(json),
       apply: json['apply'] is Map
           ? MessageApply.fromJson((json['apply'] as Map).cast<String, dynamic>())
+          : null,
+      newbie: json['newbie'] is Map
+          ? MessageNewbie.fromJson((json['newbie'] as Map).cast<String, dynamic>())
           : null,
     );
   }

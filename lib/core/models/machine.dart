@@ -532,6 +532,42 @@ class NewbieConfirmPending {
       );
 }
 
+/// 达标审核结果（`POST /pos/newbie/review`，站内消息里直接通过 / 驳回）。
+class NewbieReviewResult {
+  const NewbieReviewResult({
+    required this.sn,
+    this.action = 'approve',
+    this.settled = false,
+    this.role = 'owner',
+    this.message = '',
+  });
+
+  final String sn;
+
+  /// approve 通过 / reject 驳回
+  final String action;
+
+  /// 通过且本次结算成功为 true；驳回、流水未达门槛等为 false
+  final bool settled;
+
+  /// 操作人身份：owner / installer / agent
+  final String role;
+
+  /// 后端给的可直接展示文案（流水不足等口径都在这里）
+  final String message;
+
+  bool get approved => action == 'approve';
+
+  factory NewbieReviewResult.fromJson(Map<String, dynamic> json) =>
+      NewbieReviewResult(
+        sn: json['sn'] as String? ?? '',
+        action: json['action'] as String? ?? 'approve',
+        settled: json['settled'] as bool? ?? false,
+        role: json['role'] as String? ?? 'owner',
+        message: json['message'] as String? ?? '',
+      );
+}
+
 /// 单台机器的确认结果（`POST /pos/newbie/confirm` 逐台返回）。
 class NewbieConfirmResult {
   const NewbieConfirmResult({

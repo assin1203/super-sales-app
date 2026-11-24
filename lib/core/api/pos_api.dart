@@ -309,6 +309,28 @@ class PosApi {
     return NewbieConfirmResponse.fromJson(json);
   }
 
+  /// 新手达标审核（`POST /pos/newbie/review`）。
+  ///
+  /// 站内消息「有新的达标申请」里直接处理：[approve] true = 通过并立即达标结算
+  /// （不再等对方确认，也不再校验累计流水门槛，与后台人工审核同口径）；
+  /// false = 驳回，[reason] 必填，
+  /// 提交人可在有效期内重新提交。归属用户 / 装机人 / 该机器归属代理可操作。
+  Future<NewbieReviewResult> reviewNewbie(
+    String sn, {
+    required bool approve,
+    String? reason,
+  }) async {
+    final json = await _api.post<Map<String, dynamic>>(
+      '/pos/newbie/review',
+      body: {
+        'sn': sn,
+        'action': approve ? 'approve' : 'reject',
+        if (!approve && reason != null) 'reason': reason,
+      },
+    );
+    return NewbieReviewResult.fromJson(json);
+  }
+
   /// 品牌下拉（后台 /admin/pos/brands 维护，仅返回启用项，sort 升序）
   Future<List<PosBrandOption>> brands() async {
     final json = await _api.get<Map<String, dynamic>>('/pos/brands');
