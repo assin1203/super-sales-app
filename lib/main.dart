@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'core/app_router.dart';
 import 'core/app_update.dart';
 import 'core/auth_provider.dart';
+import 'core/localization.dart';
 import 'core/theme.dart';
 
 Future<void> main() async {
@@ -63,6 +64,11 @@ class _KqwAppState extends State<KqwApp> {
         title: '超级展业',
         debugShowCheckedModeBanner: false,
         theme: kqwTheme,
+        // 全局只支持简体中文：内置文案（复制/粘贴/返回）统一走中文，
+        // 配置见 core/localization.dart
+        locale: kAppLocale,
+        supportedLocales: kSupportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
         routerConfig: _router,
       ),
     );
