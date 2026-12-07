@@ -59,17 +59,19 @@ void main() {
     expect(find.text('全部'), findsOneWidget);
   });
 
-  testWidgets('我的推荐页渲染（推广码 + 分享入口）', (tester) async {
+  testWidgets('我的推荐页渲染（海报 + 分享入口）', (tester) async {
     await pumpLoggedInApp(tester);
     final ctx = tester.element(find.byType(HomeTab));
     GoRouter.of(ctx).push('/referral');
     await tester.pumpAndSettle();
     expect(find.text('推广中心'), findsOneWidget);
-    // 海报预览在上、推广码卡片在下：ListView 懒加载，先滚到再断言
+    // 海报模版区在上、分享入口在下：ListView 懒加载，先滚到再断言
+    await tester.scrollUntilVisible(find.text('选择海报模版'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('选择海报模版'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('复制推广链接'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('复制推广链接'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('我的推广码'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('我的推广码'), findsOneWidget);
+    // 页尾「我的推广码」卡片已隐藏：推广码改印在海报二维码下方
+    expect(find.text('我的推广码'), findsNothing);
   });
 
   testWidgets('登录后首页展示申请 POS 机入口', (tester) async {
