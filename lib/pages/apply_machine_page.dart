@@ -87,7 +87,10 @@ class _ApplyMachinePageState extends State<ApplyMachinePage> {
       _nameCtrl.text = nickname;
       _selfName = nickname;
     }
-    if (user.phone.isNotEmpty && _phoneCtrl.text.trim().isEmpty) {
+    // 号码不合规就不回填也不上锁：留着手填，否则只读字段里是个错号码
+    if (user.phone.isNotEmpty &&
+        _phoneCtrl.text.trim().isEmpty &&
+        _validatePhone(user.phone) == null) {
       _phoneCtrl.text = user.phone;
       _selfPhone = user.phone;
     }
@@ -114,10 +117,23 @@ class _ApplyMachinePageState extends State<ApplyMachinePage> {
       _verifiedPhone = '';
     });
     if (value == 1) {
+      // 自己用只能是本人账号号码：从他人用切回来时，把手填的号码换回本人的
+      _applySelfPhone();
       _fillSelfInfo();
     } else {
       _clearSelfInfo();
     }
+  }
+
+  /// 自己用：号码必须是本人账号号码，切换回来时强制覆盖手填内容
+  void _applySelfPhone() {
+    final phone = context.read<AuthProvider>().user?.phone.trim() ?? '';
+    if (phone.isEmpty) return;
+    // 账号号码不合规（带 +86、空格或长度不对）时不写也不上锁：
+    // 只读字段里留一个过不了校验的值，用户既改不了也提交不了
+    if (_validatePhone(phone) != null) return;
+    _phoneCtrl.text = phone;
+    _selfPhone = phone;
   }
 
   @override
@@ -313,14 +329,26 @@ class _ApplyMachinePageState extends State<ApplyMachinePage> {
                   controller: _phoneCtrl,
                   keyboardType: TextInputType.phone,
                   textInputAction: TextInputAction.next,
+                  // 自己使用时号码就是本人账号号码，锁住不允许改；
+                  // 只有切「他人使用」才能填别人的号（带不出本人号码时不锁，避免无法提交）
+                  readOnly: _useType == 1 && _selfPhone != null,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(11),
                   ],
                   validator: _validatePhone,
-                  decoration: _inputDecoration(_useType == 1
-                      ? '本人常用号码，用于装机联系'
-                      : '使用人常用号码，用于装机联系'),
+                  decoration: _inputDecoration(
+                    _useType == 1
+                        ? '本人常用号码，用于装机联系'
+                        : '使用人常用号码，用于装机联系',
+                    suffixIcon: _useType == 1 && _selfPhone != null
+                        ? const Icon(Icons.lock_outline,
+                            size: 18, color: Colors.black38)
+                        : null,
+                    helperText: _useType == 1 && _selfPhone != null
+                        ? '本人账号号码，不可修改；为他人申请请切换「他人使用」'
+                        : null,
+                  ),
                 ),
               ),
               if (_useType == 2)
@@ -863,9 +891,13 @@ class _ApplyMachinePageState extends State<ApplyMachinePage> {
         borderSide: const BorderSide(color: Color(0xFF2E7BFF), width: 1.4),
       );
 
-  InputDecoration _inputDecoration(String hint) => InputDecoration(
+  InputDecoration _inputDecoration(String hint,
+          {Widget? suffixIcon, String? helperText}) =>
+      InputDecoration(
         hintText: hint,
         isDense: true,
+        suffixIcon: suffixIcon,
+        helperText: helperText,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         border: _border(),
