@@ -171,6 +171,8 @@ class AuthProvider extends ChangeNotifier {
   /// 失败不抛错，保留本地快照，页面继续用旧数据渲染。
   Future<void> loadProfile() async {
     if (!_loggedIn) return;
+    // 只看本次调用内的轮换结论：每次校验前复位，避免陈旧标记误判
+    _rotateNetworkFailure = false;
     try {
       final me = await _users.me();
       _user = me;
@@ -193,8 +195,9 @@ class AuthProvider extends ChangeNotifier {
       // 但服务端明确判未登录（10100）必须清会话：401 刷新链只在 HTTP 401 时触发，
       // 网关改写过的 4xx / 业务码到不了 [ _rotate ]，不清就会「假登录」——本地仍
       // 视为已登录、路由也放行，用户既看不到错误也回不到登录页。
-      // 网络失败（-1）按原意保留登录态：弱网不踢下线。
-      if (e.code == 10100) await _clearSession();
+      // 例外：弱网刷新失败时 ApiClient 也会把原 401 的 10100 上抛，
+      // [ _rotate ] 已标记 _rotateNetworkFailure，这种情况不能把用户踢下线。
+      if (e.code == 10100 && !_rotateNetworkFailure) await _clearSession();
     }
   }
 
@@ -237,6 +240,11 @@ class AuthProvider extends ChangeNotifier {
   /// refresh 轮换的单飞 Future：并发调用共用同一次轮换
   Future<String?>? _refreshing;
 
+  /// 最近一次轮换是否因网络错误失败：弱网下刷新没做成时，ApiClient 会把
+  /// 原请求的 401（业务码 10100）转换后上抛，[ loadProfile ] 靠这个标记区分
+  /// 「服务端明确判未登录」与「弱网没刷成」，后者不能清会话
+  bool _rotateNetworkFailure = false;
+
   /// access 过期后由 [ApiClient] 回调：轮换 token 并返回新的 access
   ///
   /// 必须单飞：服务端 refresh 是「单会话 + 重用检测」，同一个旧 refresh 被并发
@@ -254,8 +262,14 @@ class AuthProvider extends ChangeNotifier {
       return res.accessToken;
     } on ApiException catch (e) {
       // -1 = 网络/连接失败（后端未启动、换网络）：保留登录态等下次请求再试，
-      // 弱网不该把用户踢下线；只有服务端明确判失效才清会话
-      if (e.code != -1) await _clearSession();
+      // 弱网不该把用户踢下线；只有服务端明确判失效才清会话。
+      // 网络失败要打标记：loadProfile 收到的 10100 可能是 ApiClient 转换上抛的，
+      // 不能据此清会话
+      if (e.code == -1) {
+        _rotateNetworkFailure = true;
+      } else {
+        await _clearSession();
+      }
       return null;
     } catch (_) {
       // 非 ApiException（响应解析/类型错误等）同样收口成「刷新失败」：
