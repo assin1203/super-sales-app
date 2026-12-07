@@ -1,5 +1,6 @@
 import '../api_client.dart';
 import '../models/enter_room_result.dart';
+import '../models/entry_fee.dart';
 import '../models/page_result.dart';
 import '../models/room_package.dart';
 import '../models/team_room.dart';
@@ -107,6 +108,18 @@ class TeamApi {
       body: {'choice': upgrade ? 'upgrade' : 'decline'},
     );
     return UpgradeChoiceResult.fromJson(json);
+  }
+
+  /// 200 档房入场费补缴状态（`GET /team/entry-fee`）：导入会员未补缴时 [EntryFeeStatus.unpaid]
+  Future<EntryFeeStatus> entryFeeStatus() async {
+    final json = await _api.get<Map<String, dynamic>>('/team/entry-fee');
+    return EntryFeeStatus.fromJson(json);
+  }
+
+  /// 补缴 200 档房入场费（`POST /team/entry-fee/pay`）：冻结优先扣，不足从可用余额补差
+  Future<EntryFeePayResult> payEntryFee() async {
+    final json = await _api.post<Map<String, dynamic>>('/team/entry-fee/pay');
+    return EntryFeePayResult.fromJson(json);
   }
 }
 
