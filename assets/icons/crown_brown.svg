@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 实心深棕版：贡献值胶囊上用，小尺寸靠实心轮廓撑住，不画宝石 -->
+  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36 Z" fill="#6B3E00"/>
+  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36" fill="none" stroke="#6B3E00" stroke-width="35.84" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="#6B3E00"/>
+  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="none" stroke="#6B3E00" stroke-width="35.84"/>
+</svg>

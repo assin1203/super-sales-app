@@ -65,9 +65,11 @@ void main() {
     GoRouter.of(ctx).push('/referral');
     await tester.pumpAndSettle();
     expect(find.text('推广中心'), findsOneWidget);
-    expect(find.text('我的推广码'), findsOneWidget);
+    // 海报预览在上、推广码卡片在下：ListView 懒加载，先滚到再断言
     await tester.scrollUntilVisible(find.text('复制推广链接'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('复制推广链接'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('我的推广码'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('我的推广码'), findsOneWidget);
   });
 
   testWidgets('登录后首页展示申请 POS 机入口', (tester) async {

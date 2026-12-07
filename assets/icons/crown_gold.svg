@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 冠体：三尖（左/中/右），底边由横带盖住 -->
+  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36 Z" fill="#FFD24D"/>
+  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36" fill="none" stroke="#8A5A00" stroke-width="35.84" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- 底座横带：后画，盖住冠体描边的底端 -->
+  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="#FFD24D"/>
+  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="none" stroke="#8A5A00" stroke-width="35.84"/>
+  <!-- 尖端宝石 -->
+  <circle cx="46.08" cy="138.24" r="40.96" fill="#FFEDB8"/>
+  <circle cx="256" cy="61.44" r="40.96" fill="#FFEDB8"/>
+  <circle cx="465.92" cy="138.24" r="40.96" fill="#FFEDB8"/>
+</svg>
