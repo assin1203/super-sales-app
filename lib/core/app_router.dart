@@ -22,6 +22,7 @@ import '../pages/points_flow_page.dart';
 import '../pages/points_transfer_page.dart';
 import '../pages/profile_page.dart';
 import '../pages/referral_page.dart';
+import '../pages/register_page.dart';
 import '../pages/room_detail_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/trade_password_page.dart';
@@ -55,6 +56,11 @@ GoRouter appRouter(
         path: '/forgot-password',
         builder: (context, state) => const ForgotPasswordPage(),
       ),
+      // 注册：登录页「立即注册」进入，未登录可用（推广码必填）
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterPage(),
+      ),
       ShellRoute(
         builder: (context, state, child) => ShellLayout(enableDialogs: enableDialogs, child: child),
         routes: [
@@ -80,7 +86,13 @@ GoRouter appRouter(
       GoRoute(path: '/orders', builder: (c, s) => const OrdersPage()),
       GoRoute(path: '/addresses', builder: (c, s) => const AddressesPage()),
       GoRoute(path: '/referral', builder: (c, s) => const ReferralPage()),
-      GoRoute(path: '/profile', builder: (c, s) => const ProfilePage()),
+      // 资料编辑需要登录：未登录直接落登录页，不构建资料页；
+      // auth 是 refreshListenable，页内会话失效被清也会触发 redirect 弹回
+      GoRoute(
+        path: '/profile',
+        redirect: (context, state) => auth.loggedIn ? null : '/login',
+        builder: (c, s) => const ProfilePage(),
+      ),
       GoRoute(path: '/machines', builder: (c, s) => const MachinesPage()),
       GoRoute(path: '/machine/add', builder: (c, s) => const AddMachinePage()),
       GoRoute(

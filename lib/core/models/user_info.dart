@@ -22,6 +22,7 @@ class UserInfo {
     this.status = 1,
     this.canInstall = false,
     this.tradePasswordSet = false,
+    this.regSource = 1,
     this.createdAt,
   });
 
@@ -67,6 +68,9 @@ class UserInfo {
   /// 是否已设置交易密码：设置页显示状态，转赠/兑换页决定要不要弹输入框
   final bool tradePasswordSet;
 
+  /// 注册来源：1 自主注册 / 2 老系统导入（导入用户首启要弹「迁移礼包」提示）
+  final int regSource;
+
   final DateTime? createdAt;
 
   factory UserInfo.fromJson(Map<String, dynamic> json) {
@@ -88,6 +92,7 @@ class UserInfo {
       status: (json['status'] as num?)?.toInt() ?? 1,
       canInstall: json['canInstall'] as bool? ?? false,
       tradePasswordSet: json['tradePasswordSet'] as bool? ?? false,
+      regSource: (json['regSource'] as num?)?.toInt() ?? 1,
       createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
     );
   }
@@ -110,6 +115,7 @@ class UserInfo {
         'status': status,
         'canInstall': canInstall,
         'tradePasswordSet': tradePasswordSet,
+        'regSource': regSource,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       };
 
@@ -162,6 +168,7 @@ class UserInfo {
         // 后台装机开关不在资料编辑范围内，必须原样透传，否则保存资料后入口会消失
         canInstall: canInstall,
         tradePasswordSet: tradePasswordSet,
+        regSource: regSource,
         createdAt: createdAt,
       );
 }
