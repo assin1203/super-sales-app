@@ -1,6 +1,7 @@
 import '../api_client.dart';
 import '../models/invite.dart';
 import '../models/page_result.dart';
+import '../models/poster_bg.dart';
 import '../models/points_summary.dart';
 import '../models/user_info.dart';
 
@@ -180,6 +181,15 @@ class UserApi {
       query: {'pageNum': '$pageNum', 'pageSize': '$pageSize'},
     );
     return PageResult.fromJson(json, InviteRecord.fromJson);
+  }
+
+  /// 推广海报背景图池（仅参与轮换，sort 升序）；二维码客户端固定叠层
+  Future<List<PosterBg>> posterBgs() async {
+    final list = await _api.get<List<dynamic>>('/user/poster-bgs');
+    return list
+        .whereType<Map>()
+        .map((e) => PosterBg.fromJson(e.cast<String, dynamic>()))
+        .toList();
   }
 
   /// 本人改密：成功返回 200 空体，服务端会撤销 refresh token（需重新登录）

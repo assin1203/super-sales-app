@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 1500" width="1050" height="1500" font-family="PingFang SC, Hiragino Sans GB, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#F0483E"/>
+      <stop offset="0.55" stop-color="#C62828"/>
+      <stop offset="1" stop-color="#8E1216"/>
+    </linearGradient>
+  </defs>
+  <rect width="1050" height="1500" fill="url(#bg)"/>
+  <!-- 背景幽灵大字：低透明度叠在渐变上，做参考图那种层次感 -->
+  <text x="525" y="330" text-anchor="middle" font-size="110" font-weight="700" fill="#FFFFFF" opacity="0.07" letter-spacing="6">EXPAND CUSTOMER BASE</text>
+  <text x="525" y="980" text-anchor="middle" font-size="170" font-weight="700" fill="#FFFFFF" opacity="0.06">让天下没有难做的销售</text>
+  <!-- 品牌区：左上圆标 + 名称 -->
+  <circle cx="105" cy="105" r="42" fill="#FFFFFF"/>
+  <path d="M105 78 L132 100 L105 132 L78 100 Z" fill="none" stroke="#C62828" stroke-width="7" stroke-linejoin="round"/>
+  <text x="105" y="116" text-anchor="middle" font-size="34" font-weight="700" fill="#C62828">$</text>
+  <text x="165" y="122" font-size="52" font-weight="700" fill="#FFFFFF" letter-spacing="4">超级展业</text>
+  <!-- 主视觉线框盒：双层错位框 + 连接线，参考图的立体线框 -->
+  <g stroke="#FFFFFF" fill="none" opacity="0.55" stroke-width="3">
+    <rect x="150" y="360" width="720" height="560"/>
+    <rect x="185" y="325" width="720" height="560"/>
+    <line x1="150" y1="360" x2="185" y2="325"/>
+    <line x1="870" y1="360" x2="905" y2="325"/>
+    <line x1="150" y1="920" x2="185" y2="885"/>
+    <line x1="870" y1="920" x2="905" y2="885"/>
+  </g>
+  <text x="525" y="450" text-anchor="middle" font-size="40" font-weight="600" fill="#FFFFFF" letter-spacing="3">EXPAND CUSTOMER BASE</text>
+  <text x="525" y="610" text-anchor="middle" font-size="112" font-weight="800" fill="#FFFFFF" letter-spacing="6">让天下没有</text>
+  <text x="525" y="760" text-anchor="middle" font-size="112" font-weight="800" fill="#FFFFFF" letter-spacing="6">难做的销售</text>
+  <text x="525" y="850" text-anchor="middle" font-size="30" fill="#FFFFFF" opacity="0.85" letter-spacing="2">LET THE WORLD HAVE NO DIFFICULT SALES</text>
+  <!-- 左下副标语；整块底部约三成留白给客户端固定叠层（扫码提示 + 二维码卡片 +
+       卡片内的推荐码），副标语必须留在留白带上方，否则会和叠层文字叠在一起 -->
+  <text x="90" y="985" font-size="56" fill="#FFFFFF" opacity="0.95" letter-spacing="4">找客户</text>
+  <text x="90" y="1060" font-size="56" fill="#FFFFFF" opacity="0.95" letter-spacing="4">用超级展业</text>
+  <line x1="90" y1="1092" x2="380" y2="1092" stroke="#FFFFFF" stroke-width="3" opacity="0.6"/>
+  <!-- 右侧点阵装饰 -->
+  <g fill="#FFFFFF" opacity="0.25">
+    <circle cx="930" cy="1020" r="4"/><circle cx="960" cy="1020" r="4"/><circle cx="990" cy="1020" r="4"/>
+    <circle cx="930" cy="1050" r="4"/><circle cx="960" cy="1050" r="4"/><circle cx="990" cy="1050" r="4"/>
+    <circle cx="930" cy="1080" r="4"/><circle cx="960" cy="1080" r="4"/><circle cx="990" cy="1080" r="4"/>
+  </g>
+</svg>
