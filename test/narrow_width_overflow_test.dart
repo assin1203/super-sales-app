@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_http_adapter.dart';
 import 'support/memory_secure_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kqw_app/core/api/user_api.dart';
+import 'package:kqw_app/core/api_client.dart';
 import 'package:kqw_app/core/app_router.dart';
 import 'package:kqw_app/core/auth_provider.dart';
 import 'package:kqw_app/core/theme.dart';
@@ -68,13 +71,36 @@ void main() {
     );
   }
 
-  /// 渲染 App 壳并返回 router（未登录也可渲染，用于纯布局检测）。
+  /// 渲染 App 壳并返回 router。
   ///
-  /// 不再依赖 mock 登录：登录已经接真实后端，测试里不发起认证请求；
-  /// 各页面本身没有登录态守卫，直接 go 到目标路由即可。
-  Future<GoRouter> pumpApp(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final auth = AuthProvider(secureStore: MemorySecureStore());
+  /// [loggedIn] 为 true 时用打桩客户端构造已登录态：/profile 这类页面有入口
+  /// 守卫，未登录会被 redirect 弹回登录页，滚的就不是目标页了（溢出检测变
+  /// 假阳性）。受守卫的页面必须传 true。
+  Future<GoRouter> pumpApp(WidgetTester tester, {bool loggedIn = true}) async {
+    SharedPreferences.setMockInitialValues(loggedIn
+        ? {
+            'kqw.access_token': 'test-access',
+            'kqw.refresh_token': 'test-refresh',
+            'kqw.user':
+                '{"id":"1","phone":"13800000001","nickname":"测试用户","level":1}',
+          }
+        : {});
+    // auth 自身的 /user/me 校验走打桩，不在测试里发真实请求
+    final client = ApiClient();
+    client.dio.httpClientAdapter = FakeAdapter((options, attempt) async {
+      if (options.path == '/user/me') {
+        return jsonResponse(
+          {'id': '1', 'phone': '13800000001', 'nickname': '测试用户', 'level': 1},
+          200,
+        );
+      }
+      return jsonResponse({'code': 10100, 'message': '登录已失效'}, 401);
+    });
+    final auth = AuthProvider(
+      client: client,
+      users: UserApi(client: client),
+      secureStore: MemorySecureStore(),
+    );
     await auth.init();
     final router = appRouter(auth);
     await tester.pumpWidget(
@@ -119,10 +145,15 @@ void main() {
       addTearDown(tester.view.reset);
 
       final errors = await captureErrors(tester, () async {
-        final router = await pumpApp(tester);
+        // 清单里全是需要登录态的页面：未登录时会被守卫弹回登录页，滚的是登录页
+        final router = await pumpApp(tester, loggedIn: true);
         if (route != '/') {
           router.go(route);
           await tester.pump();
+          // 断言真的停在目标路由：被 redirect 走时这里先失败，不会滚一遍登录页
+          // 然后报「无溢出」的假阳性
+          expect(router.routerDelegate.currentConfiguration.uri.path, route,
+              reason: '$route 被重定向了，溢出检测测到的不是目标页');
         }
         await scrollThrough(tester);
       });

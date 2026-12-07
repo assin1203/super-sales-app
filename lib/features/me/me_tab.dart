@@ -141,10 +141,12 @@ class _MeTabState extends State<MeTab> {
               padding: const EdgeInsets.fromLTRB(16, 28, 16, 20),
               child: Column(
                 children: [
-                  // 点用户信息区进入「修改个人资料」
+                  // 点用户信息区进入「修改个人资料」；未登录先去登录
                   InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => context.push('/profile'),
+                    onTap: () => auth.loggedIn
+                        ? context.push('/profile')
+                        : context.go('/login'),
                     child: Row(
                       children: [
                         CircleAvatar(

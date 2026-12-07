@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +16,7 @@ import 'avatar_crop_page.dart';
 /// - 头像：相册 / 拍照 → 圆形裁切 → `POST /common/upload/image` 拿 URL 再提交
 /// - 昵称（1~20 字）、性别（0 未设置 / 1 男 / 2 女）、生日（YYYY-MM-DD）
 /// - 只提交真正改动过的字段，未改动不传，避免覆盖服务端其它数据
+/// - 需要登录：未登录进入弹回登录页；保存遇登录过期（10100）清会话并回登录页
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -46,6 +48,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
+    // 入口登录守卫在路由表（/profile redirect），未登录不会构建本页
     // 先用本地快照渲染，再拉 /user/me 校准
     _applyUser(Provider.of<AuthProvider>(context, listen: false).user);
     _refreshFromServer();
@@ -79,8 +82,17 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
+  /// 未登录（含页内会话过期被清）时拦截修改动作：提示并回登录页
+  bool _requireLogin() {
+    if (context.read<AuthProvider>().loggedIn) return true;
+    showToast(context, '请先登录');
+    context.go('/login');
+    return false;
+  }
+
   /// 选图（相册 / 相机）→ 圆形裁切页 → 本地预览
   Future<void> _pickAvatar({ImageSource source = ImageSource.gallery}) async {
+    if (!_requireLogin()) return;
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -129,6 +141,7 @@ class _ProfilePageState extends State<ProfilePage> {
   /// 保存：头像有变更时先上传拿 URL，再调 `PUT /user/profile` 落库（只传改动字段）
   Future<void> _save() async {
     if (_saving) return;
+    if (!_requireLogin()) return;
     final auth = context.read<AuthProvider>();
 
     final nickname = _nameController.text.trim();
@@ -171,6 +184,20 @@ class _ProfilePageState extends State<ProfilePage> {
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (!mounted) return;
+      // 10100 = 服务端判未登录；401 刷新失败也会清掉本地会话，同样按过期处理
+      if (e.code == 10100 || !auth.loggedIn) {
+        // 清理失败也必须继续提示并回登录页：logout 里有网络与安全存储操作，
+        // 一旦抛出就会连 showToast / go('/login') 一起跳过，用户停在一个已失效的页面
+        try {
+          await auth.logout();
+        } catch (_) {
+          // 本地会话清理失败不影响下面的过期提示与跳转
+        }
+        if (!mounted) return;
+        showToast(context, '登录已过期，请重新登录');
+        context.go('/login');
+        return;
+      }
       showToast(context, e.displayMessage);
     } finally {
       if (mounted) setState(() => _saving = false);

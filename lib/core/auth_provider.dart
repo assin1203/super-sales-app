@@ -100,7 +100,7 @@ class AuthProvider extends ChangeNotifier {
     _refreshToken = refreshToken;
     _loggedIn = true;
     _api.accessToken = access;
-    _api.onRefresh = _refreshSession;
+    _api.onRefresh = _refreshOnce;
     notifyListeners();
 
     // 后台校验，不阻塞首屏；网络异常时保留本地登录态
@@ -125,7 +125,7 @@ class AuthProvider extends ChangeNotifier {
     _accessToken = res.accessToken;
     _refreshToken = res.refreshToken;
     _api.accessToken = res.accessToken;
-    _api.onRefresh = _refreshSession;
+    _api.onRefresh = _refreshOnce;
 
     final prefs = _prefs ??= await SharedPreferences.getInstance();
     await _writeSecret(_kAccessToken, res.accessToken);
@@ -189,6 +189,11 @@ class AuthProvider extends ChangeNotifier {
       }
       notifyListeners();
     } on ApiException catch (e) {
+      // 失败不抛错，保留本地快照，页面继续用旧数据渲染。
+      // 但服务端明确判未登录（10100）必须清会话：401 刷新链只在 HTTP 401 时触发，
+      // 网关改写过的 4xx / 业务码到不了 [ _rotate ]，不清就会「假登录」——本地仍
+      // 视为已登录、路由也放行，用户既看不到错误也回不到登录页。
+      // 网络失败（-1）按原意保留登录态：弱网不踢下线。
       if (e.code == 10100) await _clearSession();
     }
   }
@@ -229,32 +234,42 @@ class AuthProvider extends ChangeNotifier {
   Future<void> changePassword(String oldPassword, String newPassword) =>
       _users.changePassword(oldPassword, newPassword);
 
+  /// refresh 轮换的单飞 Future：并发调用共用同一次轮换
+  Future<String?>? _refreshing;
+
   /// access 过期后由 [ApiClient] 回调：轮换 token 并返回新的 access
-  Future<String?> _refreshSession() async {
+  ///
+  /// 必须单飞：服务端 refresh 是「单会话 + 重用检测」，同一个旧 refresh 被并发
+  /// 轮换会判定为 token 盗用并作废整个会话（用户被踢下线、只能重新登录）。
+  /// 启动校验与首屏请求撞在一起时正是这个场景，所以轮换统一收口在这里。
+  Future<String?> _refreshOnce() =>
+      _refreshing ??= _rotate().whenComplete(() => _refreshing = null);
+
+  Future<String?> _rotate() async {
     final refreshToken = _refreshToken;
     if (refreshToken == null) return null;
     try {
       final res = await _users.refresh(refreshToken);
       await _applyTokens(res.accessToken, res.refreshToken);
       return res.accessToken;
+    } on ApiException catch (e) {
+      // -1 = 网络/连接失败（后端未启动、换网络）：保留登录态等下次请求再试，
+      // 弱网不该把用户踢下线；只有服务端明确判失效才清会话
+      if (e.code != -1) await _clearSession();
+      return null;
     } catch (_) {
-      await _clearSession();
+      // 非 ApiException（响应解析/类型错误等）同样收口成「刷新失败」：
+      // ApiClient.onRefresh 的契约是返回 null，抛出去会绕过它的 401 兜底
       return null;
     }
   }
 
-  /// 启动校验：成功则顺手轮换一次 token，token 明确失效才登出
-  Future<void> _validateSession() async {
-    final refreshToken = _refreshToken;
-    if (refreshToken == null) return;
-    try {
-      final res = await _users.refresh(refreshToken);
-      await _applyTokens(res.accessToken, res.refreshToken);
-    } on ApiException catch (e) {
-      // -1 = 网络/连接失败（后端未启动、换网络），保留登录态等下次请求再试
-      if (e.code != -1) await _clearSession();
-    }
-  }
+  /// 启动校验：用需要鉴权的 `GET /user/me` 验证会话，**不主动轮换 refresh**。
+  ///
+  /// 历史实现在启动时直接 `POST /user/refresh`，与首屏请求的 401 刷新并发，
+  /// 命中服务端重用检测后整族作废——表现就是「升级/重启后要重新登录」。
+  /// 现在改由 [ApiClient] 的 401 单飞刷新统一处理：全链路只发生一次轮换。
+  Future<void> _validateSession() => loadProfile();
 
   Future<void> _applyTokens(String accessToken, String refreshToken) async {
     _accessToken = accessToken;
