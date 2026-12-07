@@ -429,6 +429,38 @@ void main() {
     expect(api.installedApplyIds, isEmpty);
   });
 
+  testWidgets('机号不在机具台账：提交被拦下并提示机器号不存在', (tester) async {
+    final api = _FakePosApi(
+      // 后端明确返回「台账里没有这台机器」：inLedger=false 才是可拦的结论
+      profiles: {
+        'SN9400001': const PosMachineProfile(
+          found: false,
+          machineNo: 'SN9400001',
+          inLedger: false,
+          message: '未查到机具信息',
+        ),
+      },
+      preview: PendingInstallPreview(
+        found: true,
+        phone: '139****1111',
+        total: 1,
+        message: '',
+        items: [_pending(applyId: '93', merchantName: '孙记五金', machineNo: 'SN9400001')],
+      ),
+    );
+
+    await _openPage(tester, api);
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9400001');
+    await _triggerSnLookup(tester);
+    // 查档结论是「台账里没有这台机器」：信息卡片当场给出提示
+    expect(find.text('未查到机具信息'), findsWidgets);
+
+    await _fillPhoneAndSubmit(tester, '13900002222');
+    // 台账外的机号不许装机：拦在本地，装机请求一条都没发出去
+    expect(api.installedApplyIds, isEmpty);
+    expect(find.text('机器号不存在，请核对后重试'), findsWidgets);
+  });
+
   testWidgets('机号命中台账：流量费自动带进备注并随装机提交', (tester) async {
     final api = _FakePosApi(
       preview: PendingInstallPreview(
@@ -442,6 +474,7 @@ void main() {
         'SN9100001': const PosMachineProfile(
           found: true,
           machineNo: 'SN9100001',
+          inLedger: true,
           trafficFee: '5.00',
           message: '已按台账带出机具信息',
         ),
@@ -474,6 +507,7 @@ void main() {
         'SN9200002': const PosMachineProfile(
           found: true,
           machineNo: 'SN9200002',
+          inLedger: true,
           trafficFee: '8.00',
         ),
       },
@@ -505,11 +539,13 @@ void main() {
         'SN9300001': const PosMachineProfile(
           found: true,
           machineNo: 'SN9300001',
+          inLedger: true,
           trafficFee: '5.00',
         ),
         'SN9300002': const PosMachineProfile(
           found: true,
           machineNo: 'SN9300002',
+          inLedger: true,
           trafficFee: '8.00',
         ),
       },

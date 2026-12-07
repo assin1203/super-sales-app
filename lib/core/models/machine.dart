@@ -911,6 +911,7 @@ class PosMachineProfile {
     this.trafficFee = '',
     this.stockStatusLabel = '',
     this.inStock = false,
+    this.inLedger,
     this.installed = false,
     this.message = '',
   });
@@ -938,6 +939,12 @@ class PosMachineProfile {
   /// 台账库存状态文案（在库/已出库/已回收/已报废），非台账行为空串
   final String stockStatusLabel;
   final bool inStock;
+
+  /// 机库里是否有这台机器（库存台账命中）：false 时不允许装机，提交前一并拦住。
+  ///
+  /// null = 后端这版没返回该字段（旧版本 / 前后端版本错配），属于「无法判定」，
+  /// 装机页按未知放行，交给后端 41001 兜底；只有明确 false 才拦。
+  final bool? inLedger;
 
   /// 该机号是否已装机：true 时页面提示不要重复装机
   final bool installed;
@@ -981,6 +988,7 @@ class PosMachineProfile {
       trafficFee: text('trafficFee'),
       stockStatusLabel: text('stockStatusLabel'),
       inStock: json['inStock'] == true,
+      inLedger: json['inLedger'] is bool ? json['inLedger'] as bool : null,
       installed: json['installed'] == true,
       message: text('message'),
     );

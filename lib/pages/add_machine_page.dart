@@ -61,6 +61,13 @@ class _AddMachinePageState extends State<AddMachinePage> {
   ///
   /// 只在成功时写入：查询失败（网络抖动/后端 5xx）后业务员再失焦要能重试。
   String _profileQueriedSn = '';
+  /// 最近一次查档结论：该机号是否在机具台账（null = 没查过/换号作废/查档失败）
+  ///
+  /// 台账外的机号不允许装机：`false` 时 [_submit] 直接拦下，与后端 41001 同一口径。
+  bool? _snInLedger;
+  /// 上面这条结论属于哪个机号：编辑输入框不会触发重新查档，
+  /// 改号后旧结论必须失效，否则会拿上一台机器的结论拦住这一台
+  String _snInLedgerSn = '';
   /// 正在飞的档案请求序号：旧请求返回时不能清掉新请求的 loading
   int _profileRequestSeq = 0;
   /// 上一次由机具档案自动回填的品牌/类型：换机号时只清这两个，保留业务员手选
@@ -365,6 +372,8 @@ class _AddMachinePageState extends State<AddMachinePage> {
       // 换了机号：上一台的档案、提示与自动回带的品牌/类型立刻作废，
       // 否则新机号在台账里查不到品牌时会把上一台的品牌带过去装机
       _profile = null;
+      _snInLedger = null;
+      _snInLedgerSn = '';
       _clearAutoSelection();
       _profileLoading = true;
     });
@@ -375,6 +384,10 @@ class _AddMachinePageState extends State<AddMachinePage> {
       if (_snCtrl.text.trim() != sn) return;
       setState(() {
         _profile = profile;
+        // 台账外的机号不允许装机：结论留给提交时拦截（后端同样按 41001 拒绝）
+        // null（后端这版没返回 inLedger）视为未知不拦，别因版本错配把装机全锁死
+        _snInLedger = profile.inLedger;
+        _snInLedgerSn = profile.inLedger == null ? '' : sn;
         // 只记成功的机号：失败后同一机号再失焦可以重试
         _profileQueriedSn = sn;
         _applyProfileSelection(profile);
@@ -471,6 +484,12 @@ class _AddMachinePageState extends State<AddMachinePage> {
   Future<void> _submit() async {
     if (_submitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    // 机库里没有这台机器就不让装：查档已知台账没命中，别等后端 41001 再报
+    // 结论必须属于当前输入的机号——改号后旧结论不作数，交给后端 41001 兜底
+    if (_snInLedger == false && _snInLedgerSn == _snCtrl.text.trim()) {
+      showToast(context, '机器号不存在，请核对后重试');
+      return;
+    }
     // 先核对客户已装机器再装机：没核对/改了姓名身份证都不放行
     if (!_identityConfirmed) {
       showToast(context, '请先点「核对已装机器」，确认客户信息后再提交');
@@ -519,6 +538,9 @@ class _AddMachinePageState extends State<AddMachinePage> {
     if (_snCtrl.text.trim().isEmpty && savedNo.isNotEmpty) {
       _snCtrl.text = savedNo;
       _snCtrl.selection = TextSelection.collapsed(offset: savedNo.length);
+      // 换成申请单上的机号：之前对空输入框的查档结论已经不作数
+      _snInLedger = null;
+      _snInLedgerSn = '';
     }
 
     setState(() => _submitting = true);
