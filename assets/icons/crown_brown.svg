@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- 实心深棕版：贡献值胶囊上用，小尺寸靠实心轮廓撑住，不画宝石 -->
-  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36 Z" fill="#6B3E00"/>
-  <path d="M51.2 399.36 L30.72 112.64 L153.6 271.36 L256 30.72 L358.4 271.36 L481.28 112.64 L460.8 399.36" fill="none" stroke="#6B3E00" stroke-width="35.84" stroke-linejoin="round" stroke-linecap="round"/>
-  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="#6B3E00"/>
-  <rect x="40.96" y="358.4" width="430.08" height="133.12" rx="66.56" fill="none" stroke="#6B3E00" stroke-width="35.84"/>
+  <!-- 实心深棕版：贡献值胶囊上用，与金色版同一平滑造型 + 弧形底座；
+       小尺寸靠实心轮廓撑住，不画珠饰与高光 -->
+  <g transform="translate(256,256) scale(1.06) translate(-256,-309.5)">
+    <path d="M96 452.06 A648 648 0 0 1 416 452.06" fill="none" stroke="#6B3E00" stroke-width="102" stroke-linecap="round"/>
+    <path d="M96 409 C86 300 82 208 96 164 C104 136 134 130 148 158 C160 184 170 224 180 248 C188 266 206 266 214 248 C224 224 234 168 240 132 C244 112 268 112 272 132 C278 168 288 224 298 248 C306 266 324 266 332 248 C342 224 352 184 364 158 C378 130 408 136 416 164 C430 208 426 300 416 409 C340 386 172 386 96 409 Z"
+          fill="#6B3E00" stroke="#6B3E00" stroke-width="12" stroke-linejoin="round"/>
+  </g>
 </svg>
