@@ -189,8 +189,31 @@ class RoomDetailView extends StatelessWidget {
     );
   }
 
+  /// 皇冠斜戴角（弧度，偏离正上）：底座弧与圆形头像同心贴合
+  static const double _crownTilt = 0.42;
+
+  /// 皇冠画布底弧中点在画布中心下方的比例（512 画布约 130px）
+  static const double _crownBaseLever = 130 / 512;
+
+  /// 按圆形头像几何反推皇冠 widget 左上角：底弧中点先落在圆周上
+  /// （偏离正上 [_crownTilt]），再减去旋转后的「画布中心→底弧中点」向量。
+  /// 按方形包围盒角定位会让皇冠浮在圆外的角隙上，圆头像不兼容。
+  Offset _crownTopLeft(double diameter, double size) {
+    final r = diameter / 2;
+    final rim = Offset(
+      r + r * math.sin(_crownTilt),
+      r - r * math.cos(_crownTilt),
+    );
+    final lever = size * _crownBaseLever;
+    final center = Offset(
+      rim.dx + lever * math.sin(_crownTilt),
+      rim.dy - lever * math.cos(_crownTilt),
+    );
+    return Offset(center.dx - size / 2, center.dy - size / 2);
+  }
+
   /// 已占座位（参考图布局）：头像与文字直接浮在红底上——圆形头像、皇冠斜戴
-  /// 右上、贡献值胶囊压头像下缘（贡献值为 0 不显示）、昵称（+队长标签）、
+  /// 骑圆边、贡献值胶囊压头像下缘（贡献值为 0 不显示）、昵称（+队长标签）、
   /// 脱敏手机号、入房时间；窄列时时间按空格换行成「日期/时间」两行，不缩字号。
   /// 已结束房间里「最先拿到贡献值」的人戴奖励皇冠；队长同时是此人时只留一顶。
   Widget _seatTile(TeamRoom room, RoomPosition seat, double diameter) {
@@ -200,6 +223,11 @@ class RoomDetailView extends StatelessWidget {
     final crowned = room.isFirstContributor(seat);
     // 预留半个胶囊高：胶囊半压头像下缘，没胶囊的座位昵称起始线也保持一致
     const pillOverhang = 10.0;
+    // 皇冠上屏尺寸单一来源：队长 0.50、奖励得主 0.56，定位几何随尺寸缩放
+    final crownSize = diameter * (crowned ? 0.56 : 0.50);
+    final crownOffset = (crowned || seat.isLeader)
+        ? _crownTopLeft(diameter, crownSize)
+        : Offset.zero;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -235,14 +263,15 @@ class RoomDetailView extends StatelessWidget {
               ),
               if (crowned || seat.isLeader)
                 Positioned(
-                  // 皇冠斜戴右上（参考图姿态）：骑在头像上沿，宽出头像也不裁
-                  top: -diameter * 0.26,
-                  right: -diameter * 0.08,
+                  // 圆头像兼容：底弧中点骑在圆周上、弧带与头像圆同心，
+                  // 不再按方形包围盒右上角定位（会浮在圆外角隙）
+                  left: crownOffset.dx,
+                  top: crownOffset.dy,
                   child: Transform.rotate(
-                    angle: 0.42,
+                    angle: _crownTilt,
                     child: CrownIcon(
                       key: ValueKey(crowned ? 'crown.reward' : 'crown.leader'),
-                      size: diameter * (crowned ? 0.46 : 0.40),
+                      size: crownSize,
                     ),
                   ),
                 ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api/user_api.dart';
 import '../core/api_client.dart';
 import '../core/models/invite.dart';
+import '../core/theme.dart';
 import '../core/widgets/async_view.dart';
 
 /// 我的团队：只列「我直接推荐」的成员（一级直推）。
@@ -95,21 +96,46 @@ class _MyTeamPageState extends State<MyTeamPage> {
   }
 
   Widget _summaryCard() {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        child: Row(
-          children: [
-            Expanded(
-              child: _stat('${_summary.invitedCount}', '直推人数'),
+    final ratio = _summary.qualifiedRatio;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      decoration: BoxDecoration(
+        gradient: kqwHeaderGradient,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: _stat('${_summary.invitedCount}', '直推人数')),
+              Container(width: 1, height: 30, color: Colors.white24),
+              Expanded(child: _stat('${_summary.qualifiedCount}', '装机任务达标')),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 6,
+              backgroundColor: Colors.white24,
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
             ),
-            Container(width: 1, height: 28, color: const Color(0xFFEEEEEE)),
-            Expanded(
-              child: _stat('${_summary.qualifiedCount}', '已达标'),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Text('达标率',
+                  style: TextStyle(fontSize: 11, color: Colors.white70)),
+              const Spacer(),
+              Text('${(ratio * 100).toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -118,10 +144,12 @@ class _MyTeamPageState extends State<MyTeamPage> {
         children: [
           Text(value,
               style: const TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700)),
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white)),
           const SizedBox(height: 4),
           Text(label,
-              style: const TextStyle(fontSize: 12, color: Colors.black45)),
+              style: const TextStyle(fontSize: 12, color: Colors.white70)),
         ],
       );
 
@@ -162,8 +190,26 @@ class _MyTeamPageState extends State<MyTeamPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('直推成员',
-                style: TextStyle(fontWeight: FontWeight.w600)),
+            Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: kqwPrimary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text('直推成员',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 6),
+                Text('${_records.length}',
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.black45)),
+              ],
+            ),
             const SizedBox(height: 4),
             if (_records.isEmpty)
               const Padding(
@@ -172,7 +218,12 @@ class _MyTeamPageState extends State<MyTeamPage> {
                     style: TextStyle(color: Colors.black45)),
               )
             else
-              ..._records.map(_recordRow),
+              for (var i = 0; i < _records.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                      height: 1, thickness: 0.6, color: Color(0xFFF2F2F2)),
+                _recordRow(_records[i]),
+              ],
           ],
         ),
       ),
@@ -181,15 +232,23 @@ class _MyTeamPageState extends State<MyTeamPage> {
 
   Widget _recordRow(InviteRecord r) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: Colors.grey.shade200,
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: _avatarGradient(r.level),
+            ),
+            alignment: Alignment.center,
             child: Text(
               _initial(r.displayName),
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(
+                  fontSize: 14,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600),
             ),
           ),
           const SizedBox(width: 10),
@@ -199,29 +258,85 @@ class _MyTeamPageState extends State<MyTeamPage> {
               children: [
                 Text(r.displayName,
                     style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w500),
+                        fontSize: 14, fontWeight: FontWeight.w600),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(
-                  '${_maskPhone(r.phone)} · ${r.levelLabel} · ${formatDate(r.registeredAt)} 注册',
-                  style:
-                      const TextStyle(fontSize: 11, color: Colors.black45),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    _levelChip(r.level),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${_maskPhone(r.phone)}  ${formatDate(r.registeredAt)} 注册',
+                        style: const TextStyle(
+                            fontSize: 11, color: Colors.black45),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            r.qualified ? '已达标' : '未达标',
-            style: TextStyle(
-              fontSize: 12,
-              color:
-                  r.qualified ? const Color(0xFF3F8600) : Colors.black45,
-            ),
+          _statusChip(r.qualified),
+        ],
+      ),
+    );
+  }
+
+  /// 头像底色按档位：L2 金、L1 品牌红、未定级灰蓝，白字保证对比
+  LinearGradient _avatarGradient(int level) => switch (level) {
+        >= 2 => const LinearGradient(
+            colors: [Color(0xFFFFC93C), Color(0xFFEF9A18)]),
+        1 => const LinearGradient(
+            colors: [Color(0xFFE57373), Color(0xFFC62828)]),
+        _ => const LinearGradient(
+            colors: [Color(0xFF90A4AE), Color(0xFF607D8B)]),
+      };
+
+  Widget _levelChip(int level) {
+    final color = level >= 2
+        ? const Color(0xFFB26A00)
+        : level == 1
+            ? kqwPrimary
+            : const Color(0xFF607D8B);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text('L$level',
+          style: TextStyle(
+              fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+
+  /// 达标状态胶囊：qualified 来自后端 pos_task.qualified_at 是否非空
+  Widget _statusChip(bool qualified) {
+    final color =
+        qualified ? const Color(0xFF2E7D32) : const Color(0xFF757575);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            qualified ? Icons.check_circle_outline : Icons.hourglass_empty,
+            size: 12,
+            color: color,
           ),
+          const SizedBox(width: 3),
+          Text(qualified ? '已达标' : '未达标',
+              style: TextStyle(
+                  fontSize: 11, fontWeight: FontWeight.w600, color: color)),
         ],
       ),
     );
