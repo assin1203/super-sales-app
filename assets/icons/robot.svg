@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 品牌机器人：红渐变机身 + 白脸面板 + 金色天线球/胸口灯（金色与皇冠呼应） -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF6B4A"/>
+      <stop offset="1" stop-color="#C62828"/>
+    </linearGradient>
+  </defs>
+  <!-- 天线 -->
+  <rect x="248" y="52" width="16" height="52" rx="8" fill="#C62828"/>
+  <circle cx="256" cy="44" r="20" fill="#FFC93C"/>
+  <circle cx="250" cy="38" r="6" fill="#FFF6D5"/>
+  <!-- 耳朵 -->
+  <rect x="76" y="180" width="32" height="88" rx="16" fill="url(#body)"/>
+  <rect x="404" y="180" width="32" height="88" rx="16" fill="url(#body)"/>
+  <!-- 脖子 + 手臂 + 身体 -->
+  <rect x="232" y="316" width="48" height="36" rx="12" fill="#C62828"/>
+  <rect x="132" y="356" width="28" height="76" rx="14" fill="url(#body)"/>
+  <rect x="352" y="356" width="28" height="76" rx="14" fill="url(#body)"/>
+  <rect x="168" y="344" width="176" height="112" rx="40" fill="url(#body)"/>
+  <circle cx="256" cy="400" r="26" fill="#FFC93C"/>
+  <circle cx="256" cy="400" r="12" fill="#FFF6D5"/>
+  <!-- 头 + 脸 -->
+  <rect x="104" y="96" width="304" height="232" rx="72" fill="url(#body)"/>
+  <rect x="148" y="140" width="216" height="144" rx="44" fill="#FFFFFF"/>
+  <circle cx="210" cy="212" r="22" fill="#C62828"/>
+  <circle cx="302" cy="212" r="22" fill="#C62828"/>
+  <circle cx="218" cy="204" r="7" fill="#FFFFFF"/>
+  <circle cx="310" cy="204" r="7" fill="#FFFFFF"/>
+  <path d="M226 252 Q256 276 286 252" fill="none" stroke="#C62828" stroke-width="12" stroke-linecap="round"/>
+</svg>

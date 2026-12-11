@@ -19,11 +19,13 @@ import '../../core/models/notice_item.dart';
 import '../../core/models/points_summary.dart';
 import '../../core/models/room_package.dart';
 import '../../core/models/task_item.dart';
+import '../../core/robot_chat_api.dart';
 import '../../core/theme.dart';
 import '../../core/toast.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/unread_badge.dart';
 import '../team/enter_room_flow.dart';
+import 'robot_chat_dialog.dart';
 
 /// 首页：广告轮播 / 购买升级礼包 / 机器达标监控 / 平台公告
 ///
@@ -155,41 +157,115 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        // 首页没有 AppBar，列表从屏幕顶端开始，需自己让出状态栏高度，
-        // 否则顶部轮播图会被系统状态栏压住。
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 20,
-          bottom: 24,
-        ),
-        children: [
-          _AdCarousel(banners: _banners),
-          const SizedBox(height: 12),
-          _messageEntryCard(),
-          _applyEntryCard(),
-          _noticeCard(),
-          // 购买升级礼包：只展示「未购买」的档位，买过的整卡不出现
-          for (final pkg in _roomPackages.where((p) => !p.purchased))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: _giftCard(context, pkg),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            // 首页没有 AppBar，列表从屏幕顶端开始，需自己让出状态栏高度，
+            // 否则顶部轮播图会被系统状态栏压住。
+            padding: EdgeInsets.only(
+              top: MediaQuery.of(context).padding.top + 20,
+              bottom: 24,
             ),
-          const SizedBox(height: 12),
-          // 会员等级与任务中心入口按运营要求暂时下线（组件保留，恢复时加回这两行）
-          _machineMonitor(context),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+            children: [
+              _AdCarousel(banners: _banners),
+              const SizedBox(height: 12),
+              _messageEntryCard(),
+              _applyEntryCard(),
+              _noticeCard(),
+              // 购买升级礼包：只展示「未购买」的档位，买过的整卡不出现
+              for (final pkg in _roomPackages.where((p) => !p.purchased))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: _giftCard(context, pkg),
                 ),
+              const SizedBox(height: 12),
+              // 会员等级与任务中心入口按运营要求暂时下线（组件保留，恢复时加回这两行）
+              _machineMonitor(context),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Center(
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        // 机器人悬浮入口：右下角，点击弹助手对话框
+        Positioned(right: 16, bottom: 16, child: _robotButton()),
+      ],
+    );
+  }
+
+  /// 机器人悬浮按钮：白圆底 + 机器人图标，点击弹助手对话框
+  Widget _robotButton() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('robot-entry'),
+        borderRadius: BorderRadius.circular(28),
+        onTap: _showRobotDialog,
+        child: Container(
+          width: 56,
+          height: 56,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               ),
+            ],
+          ),
+          child: Image.asset('assets/icons/robot.png', fit: BoxFit.contain),
+        ),
+      ),
+    );
+  }
+
+  /// 机器人入口：默认直连线上客服（https://ai.citykafei.com），点开即聊天；
+  /// 显式注入空 ROBOT_BASE_URL 时回落占位说明对话框
+  Future<void> _showRobotDialog() {
+    if (robotBaseUrl.isNotEmpty) {
+      final userId = context.read<AuthProvider>().user?.id;
+      return showRobotChatDialog(context,
+          sessionId: 'app-${userId ?? 'guest'}');
+    }
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset('assets/icons/robot.png', width: 72, height: 72),
+            const SizedBox(height: 12),
+            const Text('智能助手',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            const Text(
+              '你好！我是超级展业智能助手。\n更多能力陆续上线中，敬请期待。',
+              textAlign: TextAlign.center,
+              style:
+                  TextStyle(fontSize: 13, color: Colors.black54, height: 1.6),
             ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('知道了'),
+          ),
         ],
       ),
     );
@@ -215,7 +291,9 @@ class _HomeTabState extends State<HomeTab> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: hasUnread ? kqwPrimary.withValues(alpha: 0.35) : const Color(0xFFEDEFF3),
+              color: hasUnread
+                  ? kqwPrimary.withValues(alpha: 0.35)
+                  : const Color(0xFFEDEFF3),
             ),
           ),
           child: Row(
@@ -230,7 +308,8 @@ class _HomeTabState extends State<HomeTab> {
                       color: kqwPrimary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.notifications_none, size: 22, color: kqwPrimary),
+                    child: const Icon(Icons.notifications_none,
+                        size: 22, color: kqwPrimary),
                   ),
                   if (hasUnread) UnreadBadge(count: _unread),
                 ],
@@ -242,17 +321,22 @@ class _HomeTabState extends State<HomeTab> {
                   children: [
                     const Text(
                       '站内消息',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF1F2430)),
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1F2430)),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       hasUnread ? '你有 $_unread 条未读消息' : '下级装机申请等业务通知',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF8A94A6)),
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF8A94A6)),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 20, color: Color(0xFFB6BDC9)),
+              const Icon(Icons.chevron_right,
+                  size: 20, color: Color(0xFFB6BDC9)),
             ],
           ),
         ),
@@ -315,8 +399,8 @@ class _HomeTabState extends State<HomeTab> {
                             style: pointsTextStyle(size: 17)),
                         const SizedBox(width: 4),
                         const Text('积分兑换',
-                            style: TextStyle(
-                                fontSize: 12, color: Colors.black54)),
+                            style:
+                                TextStyle(fontSize: 12, color: Colors.black54)),
                       ],
                     ),
                   ],
@@ -388,8 +472,8 @@ class _HomeTabState extends State<HomeTab> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                        colors: [kqwPrimary, kqwAccent]),
+                    gradient:
+                        const LinearGradient(colors: [kqwPrimary, kqwAccent]),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(Icons.point_of_sale_rounded,
@@ -426,16 +510,15 @@ class _HomeTabState extends State<HomeTab> {
                         '免费申请 · 快速开通 · 装机领积分',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            TextStyle(fontSize: 12, color: Colors.black54),
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 7),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
                     color: kqwPrimary,
                     borderRadius: BorderRadius.circular(18),
@@ -499,8 +582,7 @@ class _HomeTabState extends State<HomeTab> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style:
-                        const TextStyle(color: Colors.black54, fontSize: 12),
+                    style: const TextStyle(color: Colors.black54, fontSize: 12),
                   ),
                 ),
               ],
@@ -579,7 +661,8 @@ class _HomeTabState extends State<HomeTab> {
               Text(hint,
                   style: const TextStyle(color: Colors.black45, fontSize: 12)),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right, size: 18, color: kqwTextSecondary),
+              const Icon(Icons.chevron_right,
+                  size: 18, color: kqwTextSecondary),
             ],
           ),
         ),
@@ -649,8 +732,8 @@ class _HomeTabState extends State<HomeTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text('达标剩余天数',
-                            style: TextStyle(
-                                color: Colors.black54, fontSize: 12)),
+                            style:
+                                TextStyle(color: Colors.black54, fontSize: 12)),
                         const SizedBox(height: 2),
                         Text(
                           '$daysLeft天',
@@ -665,7 +748,8 @@ class _HomeTabState extends State<HomeTab> {
                       ],
                     ),
                   ),
-                  Container(width: 1, height: 42, color: const Color(0xFFEEEEEE)),
+                  Container(
+                      width: 1, height: 42, color: const Color(0xFFEEEEEE)),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -762,8 +846,7 @@ class _HomeTabState extends State<HomeTab> {
                           style: TextStyle(fontWeight: FontWeight.w600))),
                   Text(
                     claimable > 0 ? '$claimable 个可领取' : '剩 $total 项',
-                    style: const TextStyle(
-                        color: Colors.black54, fontSize: 12),
+                    style: const TextStyle(color: Colors.black54, fontSize: 12),
                   ),
                   const SizedBox(width: 6),
                   const Icon(Icons.chevron_right,
@@ -774,12 +857,13 @@ class _HomeTabState extends State<HomeTab> {
               Row(
                 children: [
                   Text('新手任务 $done/$total',
-                      style: const TextStyle(
-                          color: Colors.black54, fontSize: 13)),
+                      style:
+                          const TextStyle(color: Colors.black54, fontSize: 13)),
                   const Spacer(),
-                  Text('奖励 ${_newbieTasks.fold<String>('0', (s, t) => '${(int.tryParse(s) ?? 0) + (int.tryParse(t.rewardPoints) ?? 0)}')} 分',
-                      style: const TextStyle(
-                          color: Colors.black54, fontSize: 13)),
+                  Text(
+                      '奖励 ${_newbieTasks.fold<String>('0', (s, t) => '${(int.tryParse(s) ?? 0) + (int.tryParse(t.rewardPoints) ?? 0)}')} 分',
+                      style:
+                          const TextStyle(color: Colors.black54, fontSize: 13)),
                 ],
               ),
               const SizedBox(height: 6),
@@ -794,8 +878,7 @@ class _HomeTabState extends State<HomeTab> {
                     : next == null
                         ? '新手任务全部完成，继续努力！'
                         : '再完成「${next.name}」得 ${next.rewardPoints} 积分',
-                style:
-                    const TextStyle(color: Colors.black45, fontSize: 12),
+                style: const TextStyle(color: Colors.black45, fontSize: 12),
               ),
             ],
           ),
@@ -827,8 +910,8 @@ class _HomeTabState extends State<HomeTab> {
                 const Spacer(),
                 if (_notices.isNotEmpty)
                   Text('共 ${_notices.length} 条',
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.black38)),
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.black38)),
               ],
             ),
             if (_notices.isEmpty)
@@ -913,8 +996,8 @@ class _HomeTabState extends State<HomeTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(formatDate(at),
-                    style: const TextStyle(
-                        fontSize: 11, color: Colors.black45)),
+                    style:
+                        const TextStyle(fontSize: 11, color: Colors.black45)),
                 const SizedBox(height: 8),
                 Text(content,
                     style: const TextStyle(fontSize: 13, height: 1.6)),
@@ -958,7 +1041,8 @@ class _AdCarouselState extends State<_AdCarousel> {
         'assets/carousel/ad_mall.png'),
   ];
 
-  int get _count => widget.banners.isEmpty ? _fallback.length : widget.banners.length;
+  int get _count =>
+      widget.banners.isEmpty ? _fallback.length : widget.banners.length;
 
   @override
   void initState() {
@@ -1052,7 +1136,8 @@ class _AdCarouselState extends State<_AdCarousel> {
       onTap: () => showToast(context, '「${ad.title}」活动详情待接入'),
       child: Container(
         decoration: BoxDecoration(
-          image: DecorationImage(image: AssetImage(ad.asset), fit: BoxFit.cover),
+          image:
+              DecorationImage(image: AssetImage(ad.asset), fit: BoxFit.cover),
         ),
         padding: const EdgeInsets.all(20),
         child: Row(
