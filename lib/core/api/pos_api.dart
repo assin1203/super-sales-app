@@ -235,6 +235,9 @@ class PosApi {
     String? address,
     String? remark,
     List<String>? proofImages,
+    String? brandId,
+    String? typeId,
+    String? platformId,
   }) async {
     final json = await _api.post<Map<String, dynamic>>(
       '/pos/apply',
@@ -249,6 +252,10 @@ class PosApi {
         if (remark != null && remark.isNotEmpty) 'remark': remark,
         if (proofImages != null && proofImages.isNotEmpty)
           'proofImages': proofImages,
+        // 品牌/类型/所属平台都是选填：没选就不传，服务端保持 NULL（平台按名称快照落库）
+        if (brandId != null && brandId.isNotEmpty) 'brandId': brandId,
+        if (typeId != null && typeId.isNotEmpty) 'typeId': typeId,
+        if (platformId != null && platformId.isNotEmpty) 'platformId': platformId,
       },
     );
     return MachineApplyResult.fromJson(json);
@@ -278,6 +285,52 @@ class PosApi {
     return NewbieSubmitResult.fromJson(json);
   }
 
+  /// 新手达标待确认机器（`GET /pos/newbie/confirmations`）。
+  ///
+  /// 归属用户与装机人各自登录都能查到；自己确认过的机器不再返回，
+  /// 所以返回非空就代表「有我还没确认的机器」，App 每次打开 / 回到前台拉一次。
+  Future<List<NewbieConfirmPending>> pendingNewbieConfirms() async {
+    final list = await _api.get<List<dynamic>>('/pos/newbie/confirmations');
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(NewbieConfirmPending.fromJson)
+        .toList();
+  }
+
+  /// 新手达标多选确认（`POST /pos/newbie/confirm`）。
+  ///
+  /// 归属用户与装机人都确认后后端自动置达标；累计流水未达门槛时不通过，
+  /// 逐台结果放在 [NewbieConfirmResponse.items] 里（reason/message 直接展示）。
+  Future<NewbieConfirmResponse> confirmNewbie(List<String> sns) async {
+    final json = await _api.post<Map<String, dynamic>>(
+      '/pos/newbie/confirm',
+      body: {'sns': sns},
+    );
+    return NewbieConfirmResponse.fromJson(json);
+  }
+
+  /// 新手达标审核（`POST /pos/newbie/review`）。
+  ///
+  /// 站内消息「有新的达标申请」里直接处理：[approve] true = 通过并立即达标结算
+  /// （不再等对方确认，也不再校验累计流水门槛，与后台人工审核同口径）；
+  /// false = 驳回，[reason] 必填，
+  /// 提交人可在有效期内重新提交。归属用户 / 装机人 / 该机器归属代理可操作。
+  Future<NewbieReviewResult> reviewNewbie(
+    String sn, {
+    required bool approve,
+    String? reason,
+  }) async {
+    final json = await _api.post<Map<String, dynamic>>(
+      '/pos/newbie/review',
+      body: {
+        'sn': sn,
+        'action': approve ? 'approve' : 'reject',
+        if (!approve && reason != null) 'reason': reason,
+      },
+    );
+    return NewbieReviewResult.fromJson(json);
+  }
+
   /// 品牌下拉（后台 /admin/pos/brands 维护，仅返回启用项，sort 升序）
   Future<List<PosBrandOption>> brands() async {
     final json = await _api.get<Map<String, dynamic>>('/pos/brands');
@@ -297,6 +350,17 @@ class PosApi {
     return items
         .whereType<Map>()
         .map((e) => PosTypeOption.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// 所属平台下拉（后台 /admin/pos/platforms 维护，仅返回启用项，sort 升序）
+  Future<List<PosPlatformOption>> platforms() async {
+    final json = await _api.get<Map<String, dynamic>>('/pos/platforms');
+    final items = json['items'];
+    if (items is! List) return const [];
+    return items
+        .whereType<Map>()
+        .map((e) => PosPlatformOption.fromJson(e.cast<String, dynamic>()))
         .toList();
   }
 

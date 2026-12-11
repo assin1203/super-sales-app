@@ -3,7 +3,8 @@ import 'package:dio/dio.dart';
 /// 后端地址。
 ///
 /// 默认指向生产环境：`https://zhy-api.citykafei.com` 的根路径就是后端
-/// （无 `/appApi`、`/api` 之类前缀，CORS 已放通）。本地联调时用
+/// （无 `/appApi`、`/api` 之类前缀，CORS 已放通；`ai.citykafei.com` 只承载
+/// 智能客服，不挂业务接口）。本地联调时用
 /// `flutter run --dart-define=API_BASE_URL=http://<ip>:3000` 覆盖。
 const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -125,6 +126,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
     Object? body,
+
     /// 重放时重建请求体（multipart 的 FormData 只能被消费一次）
     Object? Function()? rebuildBody,
 
@@ -139,7 +141,12 @@ class ApiClient {
         queryParameters: query,
         options: Options(method: method, headers: _headers()),
       );
-      final dynamic data = res.data;
+      final dynamic raw = res.data;
+      // 服务端「无数据」是 `200 + 空体`，且多数情况不带 content-type —— 这时
+      // dio 交上来的不是 null 而是空字符串。先归一成 null，否则下面 `as T`
+      // 会抛 TypeError，可空返回类型的调用方只能掉进通用 catch（升级邀请消息
+      // 就是这样变成「加载信息失败」的）。
+      final dynamic data = raw is String && raw.trim().isEmpty ? null : raw;
       // 空响应（如 201 兑换成功）：可空返回类型按 null 处理，
       // 非空返回类型说明服务端契约不符，抛 ApiException 而不是 TypeError。
       if (data == null) {

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 平滑圆润 + 圆头像兼容 + 钻石版：三尖外张宽三角圆弧收顶、浅宽弧谷；
+       底座圆弧带与圆形头像同心；三尖顶各嵌一颗切面钻、底座中心一颗主钻；
+       金色渐变一体贯穿冠体与底座，细琥珀描边 -->
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="256" y1="110" x2="256" y2="480">
+      <stop offset="0" stop-color="#FFE9A8"/>
+      <stop offset="0.45" stop-color="#FFC93C"/>
+      <stop offset="1" stop-color="#EF9A18"/>
+    </linearGradient>
+    <!-- 切面钻石（明亮式正面）：台面 + 腰棱 + 亭部主面，冰白配蓝 facet -->
+    <g id="dia">
+      <path d="M-28 -42 L28 -42 L50 -10 L0 78 L-50 -10 Z" fill="#EAF6FF"/>
+      <path d="M-28 -42 L28 -42 L14 -10 L-14 -10 Z" fill="#FFFFFF"/>
+      <path d="M-50 -10 L-14 -10 L0 78 Z" fill="#CFE9F7"/>
+      <path d="M50 -10 L14 -10 L0 78 Z" fill="#BFE3F5"/>
+      <path d="M-14 -10 L14 -10 L0 78 Z" fill="#E8F6FF"/>
+      <path d="M-50 -10 L50 -10 M-28 -42 L-14 -10 M28 -42 L14 -10 M-14 -10 L0 78 M14 -10 L0 78"
+            fill="none" stroke="#4E9CC4" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M-28 -42 L28 -42 L50 -10 L0 78 L-50 -10 Z"
+            fill="none" stroke="#4E9CC4" stroke-width="5" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <g transform="translate(256,256) scale(1.06) translate(-256,-309.5)">
+    <!-- 底座弧带：先描边层再渐变层，留出细琥珀边；圆心在画布下方 (256,1080) -->
+    <path d="M96 452.06 A648 648 0 0 1 416 452.06" fill="none" stroke="#DE9A00" stroke-width="102" stroke-linecap="round"/>
+    <path d="M96 452.06 A648 648 0 0 1 416 452.06" fill="none" stroke="url(#gold)" stroke-width="96" stroke-linecap="round"/>
+    <!-- 冠体：底边微弧插进弧带，所有衔接点切线连续 -->
+    <path d="M96 409 C86 300 82 208 96 164 C104 136 134 130 148 158 C160 184 170 224 180 248 C188 266 206 266 214 248 C224 224 234 168 240 132 C244 112 268 112 272 132 C278 168 288 224 298 248 C306 266 324 266 332 248 C342 224 352 184 364 158 C378 130 408 136 416 164 C430 208 426 300 416 409 C340 386 172 386 96 409 Z"
+          fill="url(#gold)" stroke="#DE9A00" stroke-width="6" stroke-linejoin="round"/>
+    <!-- 弧带高光 -->
+    <path d="M120 413.72 A680 680 0 0 1 392 413.72" fill="none" stroke="#FFF6D5" stroke-width="14" stroke-linecap="round" opacity="0.5"/>
+    <!-- 钻石：三尖顶 + 底座中心主钻 -->
+    <use href="#dia" transform="translate(120,166) scale(0.32)"/>
+    <use href="#dia" transform="translate(392,166) scale(0.32)"/>
+    <use href="#dia" transform="translate(256,150) scale(0.36)"/>
+    <use href="#dia" transform="translate(256,430) scale(0.52)"/>
+  </g>
+</svg>

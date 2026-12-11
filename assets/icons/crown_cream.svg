@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 米白版：金色状态徽章上用，与金色版同一平滑造型 + 弧形底座；
+       深棕描边保证对比度，不画珠饰 -->
+  <g transform="translate(256,256) scale(1.06) translate(-256,-309.5)">
+    <path d="M96 452.06 A648 648 0 0 1 416 452.06" fill="none" stroke="#8A5A00" stroke-width="110" stroke-linecap="round"/>
+    <path d="M96 452.06 A648 648 0 0 1 416 452.06" fill="none" stroke="#FFF6D5" stroke-width="96" stroke-linecap="round"/>
+    <path d="M96 409 C86 300 82 208 96 164 C104 136 134 130 148 158 C160 184 170 224 180 248 C188 266 206 266 214 248 C224 224 234 168 240 132 C244 112 268 112 272 132 C278 168 288 224 298 248 C306 266 324 266 332 248 C342 224 352 184 364 158 C378 130 408 136 416 164 C430 208 426 300 416 409 C340 386 172 386 96 409 Z"
+          fill="#FFF6D5" stroke="#8A5A00" stroke-width="14" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -57,13 +57,28 @@ void main() {
     expect(prefs.getString('kqw.refresh_token'), isNull);
   });
 
-  test('冷启动续期成功：保持登录并换上新 access token', () async {
-    final adapter = FakeAdapter(
-      (options, attempt) async => jsonResponse(
-        {'accessToken': 'new-access', 'refreshToken': 'new-refresh'},
-        200,
-      ),
-    );
+  test('冷启动续期成功：access 过期时轮换一次并换上新 access token', () async {
+    final adapter = FakeAdapter((options, attempt) async {
+      if (options.path == '/user/refresh') {
+        return jsonResponse(
+          {
+            'accessToken': 'new-access',
+            'refreshToken': 'new-refresh',
+            'expiresAt': DateTime.now()
+                .add(const Duration(days: 1))
+                .millisecondsSinceEpoch,
+          },
+          200,
+        );
+      }
+      if (options.headers['Authorization'] == 'Bearer new-access') {
+        return jsonResponse(
+          {'id': '1', 'phone': '13800000001', 'nickname': null, 'level': 1},
+          200,
+        );
+      }
+      return jsonResponse({'code': 10100, 'message': '登录已失效'}, 401);
+    });
     final store = MemorySecureStore();
     final auth = _authWith(adapter, secureStore: store);
 
@@ -73,14 +88,19 @@ void main() {
     expect(auth.loggedIn, isTrue);
     expect(auth.token, 'new-access');
     expect(store.values['kqw.access_token'], 'new-access');
-    expect(adapter.countOf('/user/refresh'), 1);
+    expect(adapter.countOf('/user/refresh'), 1, reason: '整个启动只轮换一次');
   });
 
   test('旧版本明文 token 迁移到安全存储，SharedPreferences 不留明文', () async {
-    final adapter = FakeAdapter(
-      (options, attempt) async =>
-          jsonResponse({'accessToken': 'a1', 'refreshToken': 'r1'}, 200),
-    );
+    final adapter = FakeAdapter((options, attempt) async {
+      if (options.path == '/user/me') {
+        return jsonResponse(
+          {'id': '1', 'phone': '13800000001', 'level': 1},
+          200,
+        );
+      }
+      return jsonResponse({'code': 10100, 'message': '登录已失效'}, 401);
+    });
     final store = MemorySecureStore();
     final auth = _authWith(adapter, secureStore: store);
 
@@ -88,29 +108,52 @@ void main() {
     await pumpEventQueue();
 
     expect(auth.loggedIn, isTrue);
-    expect(store.values['kqw.access_token'], 'a1', reason: '新 token 落在安全存储');
-    expect(store.values['kqw.refresh_token'], 'r1');
+    expect(store.values['kqw.access_token'], 'stale-access', reason: '明文令牌搬进安全存储');
+    expect(store.values['kqw.refresh_token'], 'stale-refresh');
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('kqw.access_token'), isNull, reason: '明文副本必须清掉');
     expect(prefs.getString('kqw.refresh_token'), isNull);
   });
 
-  test('安全存储不可用时降级到 SharedPreferences，登录态不丢', () async {
-    final adapter = FakeAdapter(
-      (options, attempt) async =>
-          jsonResponse({'accessToken': 'a2', 'refreshToken': 'r2'}, 200),
-    );
+  test('安全存储不可用时降级到 SharedPreferences，轮换出的新 token 写回明文', () async {
+    final adapter = FakeAdapter((options, attempt) async {
+      if (options.path == '/user/refresh') {
+        return jsonResponse(
+          {
+            'accessToken': 'fallback-access',
+            'refreshToken': 'fallback-refresh',
+            'expiresAt': DateTime.now()
+                .add(const Duration(days: 1))
+                .millisecondsSinceEpoch,
+          },
+          200,
+        );
+      }
+      if (options.headers['Authorization'] == 'Bearer fallback-access') {
+        return jsonResponse(
+          {'id': '1', 'phone': '13800000001', 'level': 1},
+          200,
+        );
+      }
+      // 旧 access 失效 → 401 → 走轮换，新 token 只能由降级写回落到 prefs
+      return jsonResponse({'code': 10100, 'message': '登录已失效'}, 401);
+    });
     final auth = _authWith(adapter, secureStore: UnavailableSecureStore());
 
     await auth.init();
     await pumpEventQueue();
 
     expect(auth.loggedIn, isTrue);
-    expect(auth.token, 'a2');
+    expect(auth.token, 'fallback-access');
+    expect(adapter.countOf('/user/refresh'), 1);
 
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('kqw.access_token'), 'a2', reason: '降级后写回明文存储');
+    // 初始 prefs 里是 stale-access：断言值只能来自降级写回的轮换结果，
+    // 写回路径坏掉时这条会失败，而不是像断言初始值那样永远绿
+    expect(prefs.getString('kqw.access_token'), 'fallback-access',
+        reason: '降级后新 token 继续用明文存储');
+    expect(prefs.getString('kqw.refresh_token'), 'fallback-refresh');
   });
 
   testWidgets('未登录时首屏落在登录页', (tester) async {

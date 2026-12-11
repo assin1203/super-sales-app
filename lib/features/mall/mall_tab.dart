@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api/address_api.dart';
 import '../../core/api/mall_api.dart';
 import '../../core/api/points_api.dart';
 import '../../core/api_client.dart';
 import '../../core/auth_provider.dart';
+import '../../core/models/address.dart';
 import '../../core/models/points_summary.dart';
 import '../../core/models/product.dart';
 import '../../core/theme.dart';
 import '../../core/toast.dart';
+import '../../core/widgets/address_picker.dart';
 
 /// 积分商城（FR-5.x：纯积分兑换，按等级分池）
 ///
@@ -204,7 +208,8 @@ class _MallTabState extends State<MallTab> {
   }
 
   Widget _productCard(Product p) {
-    final affordable = _pointsValue >= p.pricePoints;
+    final soldOut = p.stock <= 0;
+    final canExchange = _pointsValue >= p.pricePoints && !soldOut;
     final exchanging = _exchangingId == p.id;
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -269,12 +274,12 @@ class _MallTabState extends State<MallTab> {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, 30),
                           padding: const EdgeInsets.symmetric(horizontal: 10),
-                          backgroundColor: affordable ? kqwPrimary : Colors.grey.shade400,
+                          backgroundColor: canExchange ? kqwPrimary : Colors.grey.shade400,
                         ),
-                        onPressed: (affordable && !exchanging) ? () => _confirmExchange(p) : null,
+                        onPressed: (canExchange && !exchanging) ? () => _confirmExchange(p) : null,
                         child: exchanging
                             ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                            : const Text('兑换'),
+                            : Text(soldOut ? '已售罄' : '兑换'),
                       ),
                     ],
                   ),
@@ -313,30 +318,285 @@ class _MallTabState extends State<MallTab> {
   IconData _placeholderIcon(Product p) => p.isVirtual ? Icons.redeem_outlined : Icons.inventory_2_outlined;
 
   Future<void> _confirmExchange(Product p) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('兑换「${p.name}」'),
-        content: Text('消耗 ${p.pricePoints} 积分，确认兑换？\n（积分先冻结，扣减成功后发货）'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认')),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
+    // 防重复提交要盖住整条流程：地址解析要走网络往返（还可能跳地址簿），
+    // 只在提交前才置忙态会留下一段可点击窗口，连点会叠出两个确认弹窗、重复扣积分
+    if (_exchangingId != null) return;
     setState(() => _exchangingId = p.id);
     try {
-      await mallApi.exchange(p.id);
+      await _doConfirmExchange(p);
+    } finally {
+      if (mounted) setState(() => _exchangingId = null);
+    }
+  }
+
+  /// 兑换主流程，调用方已把 `_exchangingId` 置为该商品
+  Future<void> _doConfirmExchange(Product p) async {
+    // 实物商品必须先有收货地址：后端对实物强制校验，缺 addressId 直接拒绝兑换
+    AddressItem? address;
+    if (!p.isVirtual) {
+      address = await _resolveAddress();
+      if (address == null || !mounted) return;
+    }
+
+    // 已设置交易密码的账号：确认弹窗内补一次 6 位验证（后端 20012 强制）
+    final needTradePwd =
+        context.read<AuthProvider>().user?.tradePasswordSet ?? false;
+    final pwdCtrl = TextEditingController();
+    String? pwdError;
+    var picked = address;
+    // 数量上限取「库存 / 可用积分 / 后端 99 件」三者最小：步进器停在可提交范围内，
+    // 真正卡数量仍以后端库存与限购校验为准
+    final maxCount = _maxExchangeCount(p);
+    var count = 1;
+    final confirm = await showDialog<(String, AddressItem?, int)>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Future<void> chooseAddress() async {
+            final selected = await showAddressPicker(ctx);
+            if (selected == null || !ctx.mounted) return;
+            setDialogState(() => picked = selected);
+          }
+
+          return AlertDialog(
+            title: Text('兑换「${p.name}」'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!p.isVirtual) ...[
+                  _dialogAddressRow(picked, onTap: chooseAddress),
+                  const SizedBox(height: 10),
+                ],
+                _dialogCountRow(
+                  count: count,
+                  max: maxCount,
+                  stock: p.stock,
+                  onChanged: (v) => setDialogState(() => count = v),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${p.pricePoints} 积分 × $count 件 = 共 ${p.pricePoints * count} 积分\n'
+                  '（积分先冻结，扣减成功后发货）',
+                ),
+                if (needTradePwd) ...[
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: pwdCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: '交易密码',
+                      helperText: '已设置交易密码，兑换需验证',
+                      errorText: pwdError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('取消')),
+              FilledButton(
+                onPressed: () {
+                  final pwd = pwdCtrl.text.trim();
+                  if (needTradePwd && !RegExp(r'^\d{6}$').hasMatch(pwd)) {
+                    setDialogState(() => pwdError = '请输入 6 位交易密码');
+                    return;
+                  }
+                  Navigator.pop(ctx, (pwd, picked, count));
+                },
+                child: const Text('确认'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    pwdCtrl.dispose();
+    if (confirm == null || !mounted) return;
+    final (tradePassword, selectedAddress, buyCount) = confirm;
+
+    try {
+      await mallApi.exchange(
+        p.id,
+        buyCount: buyCount,
+        addressId: selectedAddress?.id,
+        tradePassword: tradePassword.isEmpty ? null : tradePassword,
+      );
       if (!mounted) return;
-      showToast(context, '「${p.name}」兑换成功');
+      showToast(context,
+          buyCount > 1 ? '「${p.name}」×$buyCount 兑换成功' : '「${p.name}」兑换成功');
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
       showToast(context, e.displayMessage);
-    } finally {
-      if (mounted) setState(() => _exchangingId = null);
     }
+  }
+
+  /// 兑换实物前确定收货地址：默认地址优先，无地址时引导去地址簿新增。
+  /// 返回 null 表示用户取消或最终仍没有可用地址。
+  Future<AddressItem?> _resolveAddress() async {
+    List<AddressItem> items;
+    try {
+      items = await addressApi.list();
+    } on ApiException catch (e) {
+      if (mounted) showToast(context, e.displayMessage);
+      return null;
+    }
+    if (!mounted) return null;
+
+    if (items.isEmpty) {
+      final goAdd = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('还没有收货地址'),
+          content: const Text('兑换实物商品需要收货地址，先去添加一个？'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('去添加')),
+          ],
+        ),
+      );
+      if (goAdd != true || !mounted) return null;
+      // 地址簿添加完自动返回这一页，重新拉一次即可带上门店默认地址
+      await context.push('/addresses');
+      if (!mounted) return null;
+      try {
+        items = await addressApi.list();
+      } on ApiException catch (e) {
+        if (mounted) showToast(context, e.displayMessage);
+        return null;
+      }
+      if (!mounted) return null;
+      if (items.isEmpty) {
+        showToast(context, '还没有收货地址，无法兑换实物商品');
+        return null;
+      }
+    }
+    return items.firstWhere((a) => a.isDefault, orElse: () => items.first);
+  }
+
+  /// 兑换弹窗里的收货地址行，点一下可换地址
+  Widget _dialogAddressRow(AddressItem? a, {required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.location_on_outlined, size: 18, color: kqwPrimary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: a == null
+                  ? const Text(
+                      '请选择收货地址',
+                      style:
+                          TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${a.receiver} ${a.maskedPhone}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          a.fullAddress,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(width: 4),
+            const Text('更换',
+                style: TextStyle(fontSize: 12, color: kqwPrimary)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 兑换弹窗里的数量步进器：− / 件数 / +，到头时对应按钮禁用
+  Widget _dialogCountRow({
+    required int count,
+    required int max,
+    required int stock,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Row(
+      children: [
+        const Text('兑换数量',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(width: 8),
+        IconButton(
+          onPressed: count > 1 ? () => onChanged(count - 1) : null,
+          icon: const Icon(Icons.remove_circle_outline, size: 22),
+          visualDensity: VisualDensity.compact,
+          tooltip: '减少',
+        ),
+        SizedBox(
+          width: 30,
+          child: Text(
+            '$count',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          onPressed: count < max ? () => onChanged(count + 1) : null,
+          icon: const Icon(Icons.add_circle_outline, size: 22),
+          visualDensity: VisualDensity.compact,
+          tooltip: '增加',
+        ),
+        if (stock > 0)
+          Expanded(
+            child: Text(
+              '库存 $stock',
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.black45),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 单次可兑数量上限：库存、每人限购、可用积分与后端 99 件上限取小。
+  /// 限购按周期累计，前端只知单次不知已买多少，取「本次不超过限购件数」这条保守口径；
+  /// 累计是否超限仍在兑换事务内校验。
+  int _maxExchangeCount(Product p) {
+    var max = 99;
+    if (p.stock > 0 && p.stock < max) max = p.stock;
+    final limitPerUser = p.limitPerUser;
+    if (limitPerUser != null && limitPerUser > 0 && limitPerUser < max) {
+      max = limitPerUser;
+    }
+    if (p.pricePoints > 0) {
+      final affordable = _pointsValue ~/ p.pricePoints;
+      if (affordable < max) max = affordable;
+    }
+    return max < 1 ? 1 : max;
   }
 }

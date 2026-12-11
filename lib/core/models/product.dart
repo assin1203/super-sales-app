@@ -13,6 +13,8 @@ class Product {
     this.minLevel = 0,
     this.deliveryType = 1,
     this.status = 1,
+    this.limitPerUser,
+    this.limitPeriod = 'LIFETIME',
   });
 
   final String id;
@@ -34,6 +36,12 @@ class Product {
   /// 1 上架 / 0 下架
   final int status;
 
+  /// 每人限购件数（null 或 0 = 不限）；仅用于下单前封顶，累计校验在服务端事务内
+  final int? limitPerUser;
+
+  /// 限购周期 DAY / WEEK / MONTH / LIFETIME
+  final String limitPeriod;
+
   factory Product.fromJson(Map<String, dynamic> json) {
     return Product(
       id: '${json['id'] ?? ''}',
@@ -45,6 +53,8 @@ class Product {
       minLevel: (json['minLevel'] as num?)?.toInt() ?? 0,
       deliveryType: (json['deliveryType'] as num?)?.toInt() ?? 1,
       status: (json['status'] as num?)?.toInt() ?? 1,
+      limitPerUser: (json['limitPerUser'] as num?)?.toInt(),
+      limitPeriod: json['limitPeriod'] as String? ?? 'LIFETIME',
     );
   }
 

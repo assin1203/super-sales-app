@@ -1,6 +1,7 @@
 import '../api_client.dart';
 import '../models/invite.dart';
 import '../models/page_result.dart';
+import '../models/poster_bg.dart';
 import '../models/points_summary.dart';
 import '../models/user_info.dart';
 
@@ -182,11 +183,81 @@ class UserApi {
     return PageResult.fromJson(json, InviteRecord.fromJson);
   }
 
+  /// 推广海报背景图池（仅参与轮换，sort 升序）；二维码客户端固定叠层
+  Future<List<PosterBg>> posterBgs() async {
+    final list = await _api.get<List<dynamic>>('/user/poster-bgs');
+    return list
+        .whereType<Map>()
+        .map((e) => PosterBg.fromJson(e.cast<String, dynamic>()))
+        .toList();
+  }
+
   /// 本人改密：成功返回 200 空体，服务端会撤销 refresh token（需重新登录）
   Future<void> changePassword(String oldPassword, String newPassword) =>
       _api.putVoid(
         '/user/password',
         body: {'oldPassword': oldPassword, 'newPassword': newPassword},
+      );
+
+  /// 忘记密码：手机号 + 短信验证码重置（公开端点，无需登录）。
+  ///
+  /// 验证码由 [CommonApi.sendSms] 下发；服务端校验通过即消费，
+  /// 成功后撤销该账号旧 refresh（必须用新密码重新登录）。
+  Future<void> resetPassword({
+    required String phone,
+    required String code,
+    required String newPassword,
+  }) =>
+      _api.postVoid(
+        '/user/password/reset',
+        body: {'phone': phone, 'code': code, 'newPassword': newPassword},
+      );
+
+  /// 换绑手机号（旧号 + 新号双验证码，`POST /user/phone/rebind`）。
+  ///
+  /// 两张验证码分别由 [CommonApi.sendSms] 发到旧号与新号；
+  /// 成功后服务端撤销全部 refresh，调用方必须登出回登录页。
+  Future<void> rebindPhone({
+    required String oldCode,
+    required String phone,
+    required String code,
+  }) =>
+      _api.postVoid(
+        '/user/phone/rebind',
+        body: {'oldCode': oldCode, 'phone': phone, 'code': code},
+      );
+
+  /// 首次设置交易密码（`POST /user/trade-password`）：短信验证码 + 6 位数字
+  Future<void> setupTradePassword({
+    required String code,
+    required String tradePassword,
+  }) =>
+      _api.postVoid(
+        '/user/trade-password',
+        body: {'code': code, 'tradePassword': tradePassword},
+      );
+
+  /// 修改交易密码（`PUT /user/trade-password`）：旧 + 新，均 6 位数字
+  Future<void> changeTradePassword({
+    required String oldTradePassword,
+    required String newTradePassword,
+  }) =>
+      _api.putVoid(
+        '/user/trade-password',
+        body: {
+          'oldTradePassword': oldTradePassword,
+          'newTradePassword': newTradePassword,
+        },
+      );
+
+  /// 忘记交易密码（`POST /user/trade-password/reset`）：短信验证码 + 新密码
+  Future<void> resetTradePassword({
+    required String code,
+    required String tradePassword,
+  }) =>
+      _api.postVoid(
+        '/user/trade-password/reset',
+        body: {'code': code, 'tradePassword': tradePassword},
       );
 }
 

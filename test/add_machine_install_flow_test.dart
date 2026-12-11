@@ -10,17 +10,23 @@ import 'package:kqw_app/pages/install_guide_page.dart';
 
 /// 打桩的 PosApi：只实现装机页用到的方法，记录装机调用。
 class _FakePosApi extends PosApi {
-  _FakePosApi({required this.preview, this.installed}) : super(client: ApiClient(dio: Dio()));
+  _FakePosApi({required this.preview, this.installed, this.profiles = const {}})
+      : super(client: ApiClient(dio: Dio()));
 
   final PendingInstallPreview preview;
 
   /// 实名核对结果（姓名 + 身份证后 6 位查已装机器），缺省 = 查不到
   final InstalledMachines? installed;
 
+  /// 按机号返回的机具档案，缺省 = 未命中台账
+  final Map<String, PosMachineProfile> profiles;
+
   final List<String> installedApplyIds = [];
   String? installedMachineNo;
   String? installedIdTail;
   String? installedName;
+  String? installedMerchantName;
+  String? installedTrafficFeeRemark;
   int installedQueryCount = 0;
 
   /// 最近一次「核对已装机器」查的入参
@@ -35,6 +41,7 @@ class _FakePosApi extends PosApi {
 
   @override
   Future<PosMachineProfile> machineProfile(String sn) async =>
+      profiles[sn] ??
       PosMachineProfile(found: false, machineNo: sn, message: '未查到机具信息');
 
   @override
@@ -73,6 +80,8 @@ class _FakePosApi extends PosApi {
     installedMachineNo = machineNo;
     installedIdTail = idTail;
     installedName = contactName;
+    installedMerchantName = merchantName;
+    installedTrafficFeeRemark = trafficFeeRemark;
     return MachineApply(
       applyId: applyId,
       machineNo: machineNo ?? '',
@@ -124,13 +133,20 @@ Future<void> _openPage(WidgetTester tester, PosApi api) async {
   await tester.pumpAndSettle();
 }
 
+/// 机器号输入框失焦才触发档案查询（与现场手输完点下一个框等价）
+Future<void> _triggerSnLookup(WidgetTester tester) async {
+  await tester.tap(find.byType(TextFormField).at(1));
+  await tester.pumpAndSettle();
+}
+
 /// 填完姓名/手机号/身份证 → 核对已装机器 → 确认 → 提交
 ///
-/// 表单顺序：机器号 / 客户姓名 / 客户手机号 / 身份证后 6 位 / 流量费备注 / 备注
+/// 表单顺序：机器号 / 客户姓名 / 客户手机号 / 商户名称 / 身份证后 6 位 / 流量费备注 / 备注
 Future<void> _fillPhoneAndSubmit(WidgetTester tester, String phone) async {
   await tester.enterText(find.byType(TextFormField).at(1), '张三');
   await tester.enterText(find.byType(TextFormField).at(2), phone);
-  await tester.enterText(find.byType(TextFormField).at(3), '123456');
+  await tester.enterText(find.byType(TextFormField).at(3), '测试商户');
+  await tester.enterText(find.byType(TextFormField).at(4), '123456');
 
   // 核对是提交前的强制步骤：不确认就会被拦在提交之外
   await tester.tap(find.text('核对已装机器'));
@@ -261,7 +277,8 @@ void main() {
     await _openPage(tester, api);
     await tester.enterText(find.byType(TextFormField).at(1), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(4), '123456');
     await tester.tap(find.text('确认添加'));
     await tester.pumpAndSettle();
 
@@ -294,7 +311,8 @@ void main() {
     await _openPage(tester, api);
     await tester.enterText(find.byType(TextFormField).at(1), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(4), '123456');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -330,7 +348,8 @@ void main() {
     await _openPage(tester, api);
     await tester.enterText(find.byType(TextFormField).at(1), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '12345x');
+    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(4), '12345x');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -344,6 +363,36 @@ void main() {
     expect(api.installedApplyIds, ['61']);
     expect(api.installedIdTail, '12345X');
     expect(api.installedName, '张三');
+  });
+
+  testWidgets('商户名称选填：填了就随装机提交', (tester) async {
+    final api = _FakePosApi(
+      preview: PendingInstallPreview(
+        found: true,
+        phone: '139****1111',
+        total: 1,
+        message: '',
+        items: [_pending(applyId: '81')],
+      ),
+    );
+
+    await _openPage(tester, api);
+    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
+    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+
+    await tester.tap(find.text('核对已装机器'));
+    await tester.pumpAndSettle();
+    final confirm = find.text('确认无误，继续装机');
+    await tester.tap(confirm.evaluate().isNotEmpty ? confirm : find.text('确认，继续装机'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('确认添加'));
+    await tester.pumpAndSettle();
+
+    expect(api.installedApplyIds, ['81']);
+    expect(api.installedMerchantName, '王记便利店');
   });
 
   testWidgets('核对后改客户手机号：核对结果作废，提交被拦下', (tester) async {
@@ -360,7 +409,8 @@ void main() {
     await _openPage(tester, api);
     await tester.enterText(find.byType(TextFormField).at(1), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(4), '123456');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -377,6 +427,145 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请先点「核对已装机器」，确认客户信息后再提交'), findsOneWidget);
     expect(api.installedApplyIds, isEmpty);
+  });
+
+  testWidgets('机号不在机具台账：提交被拦下并提示机器号不存在', (tester) async {
+    final api = _FakePosApi(
+      // 后端明确返回「台账里没有这台机器」：inLedger=false 才是可拦的结论
+      profiles: {
+        'SN9400001': const PosMachineProfile(
+          found: false,
+          machineNo: 'SN9400001',
+          inLedger: false,
+          message: '未查到机具信息',
+        ),
+      },
+      preview: PendingInstallPreview(
+        found: true,
+        phone: '139****1111',
+        total: 1,
+        message: '',
+        items: [_pending(applyId: '93', merchantName: '孙记五金', machineNo: 'SN9400001')],
+      ),
+    );
+
+    await _openPage(tester, api);
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9400001');
+    await _triggerSnLookup(tester);
+    // 查档结论是「台账里没有这台机器」：信息卡片当场给出提示
+    expect(find.text('未查到机具信息'), findsWidgets);
+
+    await _fillPhoneAndSubmit(tester, '13900002222');
+    // 台账外的机号不许装机：拦在本地，装机请求一条都没发出去
+    expect(api.installedApplyIds, isEmpty);
+    expect(find.text('机器号不存在，请核对后重试'), findsWidgets);
+  });
+
+  testWidgets('机号命中台账：流量费自动带进备注并随装机提交', (tester) async {
+    final api = _FakePosApi(
+      preview: PendingInstallPreview(
+        found: true,
+        phone: '139****1111',
+        total: 1,
+        message: '',
+        items: [_pending(applyId: '91', merchantName: '周记茶叶', machineNo: 'SN9100001')],
+      ),
+      profiles: {
+        'SN9100001': const PosMachineProfile(
+          found: true,
+          machineNo: 'SN9100001',
+          inLedger: true,
+          trafficFee: '5.00',
+          message: '已按台账带出机具信息',
+        ),
+      },
+    );
+
+    await _openPage(tester, api);
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9100001');
+    await _triggerSnLookup(tester);
+
+    // 输完机号就该看到台账流量费：备注输入框已带上，信息卡片里也有同一条
+    expect(find.text('流量费 5.00 元'), findsOneWidget);
+    expect(find.textContaining('已按台账带出机具信息'), findsOneWidget);
+
+    await _fillPhoneAndSubmit(tester, '13900001111');
+    expect(api.installedApplyIds, ['91']);
+    expect(api.installedTrafficFeeRemark, '流量费 5.00 元');
+  });
+
+  testWidgets('手填的流量费备注不被台账覆盖', (tester) async {
+    final api = _FakePosApi(
+      preview: PendingInstallPreview(
+        found: true,
+        phone: '139****1111',
+        total: 1,
+        message: '',
+        items: [_pending(applyId: '92', merchantName: '李记水果', machineNo: 'SN9200002')],
+      ),
+      profiles: {
+        'SN9200002': const PosMachineProfile(
+          found: true,
+          machineNo: 'SN9200002',
+          inLedger: true,
+          trafficFee: '8.00',
+        ),
+      },
+    );
+
+    await _openPage(tester, api);
+    // 业务员按现场情况手填（如「流量费孔出、月租 8 元」），台账金额不能把它顶掉
+    await tester.enterText(find.byType(TextFormField).at(5), '月租 8 元，孔出');
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9200002');
+    await _triggerSnLookup(tester);
+
+    expect(find.text('月租 8 元，孔出'), findsOneWidget);
+    // 台账金额仍展示在信息卡片里，只是没有覆盖输入框
+    expect(find.text('流量费 8.00 元'), findsOneWidget);
+
+    await _fillPhoneAndSubmit(tester, '13900001111');
+    expect(api.installedTrafficFeeRemark, '月租 8 元，孔出');
+  });
+
+  testWidgets('换机号：自动带出的流量费跟着换，换到无台账的机号就清掉', (tester) async {
+    final api = _FakePosApi(
+      preview: const PendingInstallPreview(
+        found: false,
+        phone: '139****1111',
+        total: 0,
+        message: '',
+      ),
+      profiles: {
+        'SN9300001': const PosMachineProfile(
+          found: true,
+          machineNo: 'SN9300001',
+          inLedger: true,
+          trafficFee: '5.00',
+        ),
+        'SN9300002': const PosMachineProfile(
+          found: true,
+          machineNo: 'SN9300002',
+          inLedger: true,
+          trafficFee: '8.00',
+        ),
+      },
+    );
+
+    await _openPage(tester, api);
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300001');
+    await _triggerSnLookup(tester);
+    expect(find.text('流量费 5.00 元'), findsNWidgets(2));
+
+    // 换成另一台：自动带出的那条跟着换，不会把上一台的金额带过去
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300002');
+    await _triggerSnLookup(tester);
+    expect(find.text('流量费 8.00 元'), findsNWidgets(2));
+    expect(find.text('流量费 5.00 元'), findsNothing);
+
+    // 换到台账里没有的机号：自动带出的值清空，业务员顶多再手填
+    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300003');
+    await _triggerSnLookup(tester);
+    expect(find.text('流量费 8.00 元'), findsNothing);
   });
 
   testWidgets('说明页示例图可全屏预览：能左右滑动切换，也能关闭', (tester) async {    // 入口已随凭证区迁到申请页，这里直接打开说明页验证预览交互

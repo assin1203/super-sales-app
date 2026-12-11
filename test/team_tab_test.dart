@@ -108,6 +108,7 @@ Future<void> _pumpTeamTab(
   WidgetTester tester,
   List<Map<String, dynamic>> rooms, {
   List<Map<String, dynamic>> waitQueue = const [],
+  List<Map<String, dynamic>> packages = const [],
   Map<String, dynamic>? user,
 }) async {
   tester.view.physicalSize = const Size(360, 2400);
@@ -125,6 +126,8 @@ Future<void> _pumpTeamTab(
         });
       case '/team/wait-queue':
         return _json({'items': waitQueue, 'total': waitQueue.length});
+      case '/team/room-packages':
+        return _json({'items': packages, 'total': packages.length});
       default:
         return _json(
           {'code': 40000, 'message': 'unexpected ${options.uri.path}'},
@@ -153,8 +156,14 @@ Future<void> _pumpTeamTab(
 double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(find.text(text)).dy;
 
+/// 点档位入口（L1 / L2 / 其他）进该档位的独立房间页
+Future<void> _openLevel(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('L1 选项卡：筹备中在上，已结束按结束时间倒序', (tester) async {
+  testWidgets('L1 档位：筹备中在上，已结束按结束时间倒序', (tester) async {
     await _pumpTeamTab(tester, [
       _room(id: 11, status: 0, level: 1),
       _room(
@@ -173,9 +182,11 @@ void main() {
       ),
     ]);
 
-    // 两个等级选项卡
-    expect(find.widgetWithText(Tab, 'L1'), findsOneWidget);
-    expect(find.widgetWithText(Tab, 'L2'), findsOneWidget);
+    // 两个档位入口
+    expect(find.text('L1'), findsOneWidget);
+    expect(find.text('L2'), findsOneWidget);
+
+    await _openLevel(tester, 'L1');
 
     // 分区标题 + 房间都在（「已结束」= 分区标题 1 + 两间房的状态标签 2）
     expect(find.text('我筹备中的房间'), findsOneWidget);
@@ -196,10 +207,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('L1/L2 选项卡带上各自上线昵称', (tester) async {
+  testWidgets('档位入口只显示礼包名，不再拼 L1/L2 与上线昵称', (tester) async {
     await _pumpTeamTab(
       tester,
       [_room(id: 11, status: 0, level: 1)],
+      packages: [
+        {
+          'id': '1',
+          'code': 'BASIC',
+          'name': '基础房',
+          'entryPoints': 200,
+          'dividendPercent': 200,
+          'sort': 1,
+          'isDefault': true,
+          'purchased': false,
+        },
+        {
+          'id': '2',
+          'code': 'ADVANCED',
+          'name': '高级房',
+          'entryPoints': 600,
+          'dividendPercent': 200,
+          'sort': 2,
+          'isDefault': false,
+          'purchased': false,
+        },
+      ],
       user: {
         'id': '1',
         'phone': '13800000001',
@@ -210,32 +243,75 @@ void main() {
       },
     );
 
-    expect(find.widgetWithText(Tab, 'L1 张三'), findsOneWidget);
-    expect(find.widgetWithText(Tab, 'L2 李四'), findsOneWidget);
+    expect(find.text('基础房'), findsOneWidget);
+    expect(find.text('高级房'), findsOneWidget);
+    // 旧的「L1 张三」文案彻底不再出现
+    expect(find.textContaining('L1'), findsNothing);
+    expect(find.textContaining('L2'), findsNothing);
+
+    // 进档位页的标题同样用礼包名
+    await _openLevel(tester, '基础房');
+    expect(find.widgetWithText(AppBar, '基础房'), findsOneWidget);
   });
 
-  testWidgets('上线没有昵称时选项卡退回纯 L1/L2', (tester) async {
+  testWidgets('拿不到礼包名时入口退回纯 L1/L2', (tester) async {
     await _pumpTeamTab(
       tester,
       [_room(id: 11, status: 0, level: 1)],
       user: {'id': '1', 'phone': '13800000001', 'level': 1},
     );
 
-    expect(find.widgetWithText(Tab, 'L1'), findsOneWidget);
-    expect(find.widgetWithText(Tab, 'L2'), findsOneWidget);
+    expect(find.text('L1'), findsOneWidget);
+    expect(find.text('L2'), findsOneWidget);
   });
 
-  testWidgets('切换 L2 选项卡只显示 L2 的房间', (tester) async {
+  testWidgets('未知档位的礼包名不会顶掉「其他」入口', (tester) async {
+    await _pumpTeamTab(
+      tester,
+      [
+        _room(id: 11, status: 0, level: 1),
+        _room(id: 30, status: 0, level: null),
+      ],
+      packages: [
+        {
+          'id': '1',
+          'code': 'BASIC',
+          'name': '基础房',
+          'entryPoints': 200,
+          'dividendPercent': 200,
+          'sort': 1,
+          'isDefault': true,
+          'purchased': false,
+        },
+        // 后端新增了前端还没同步的档位：roomLevel 解析为 null，不能当成「其他」
+        {
+          'id': '9',
+          'code': 'LUXURY',
+          'name': '豪华房',
+          'entryPoints': 1800,
+          'dividendPercent': 200,
+          'sort': 3,
+          'isDefault': false,
+          'purchased': false,
+        },
+      ],
+    );
+
+    expect(find.text('基础房'), findsOneWidget);
+    expect(find.text('其他'), findsOneWidget);
+    expect(find.text('豪华房'), findsNothing);
+  });
+
+  testWidgets('进入 L2 档位只显示 L2 的房间', (tester) async {
     await _pumpTeamTab(tester, [
       _room(id: 11, status: 0, level: 1),
       _room(id: 20, status: 0, level: 2),
     ]);
 
-    expect(find.text('房间 R11'), findsOneWidget);
+    expect(find.text('房间 R11'), findsNothing);
     expect(find.text('房间 R20'), findsNothing);
 
-    await tester.tap(find.widgetWithText(Tab, 'L2'));
-    await tester.pumpAndSettle();
+    await _openLevel(tester, 'L2');
 
     expect(find.text('房间 R20'), findsOneWidget);
     expect(find.text('房间 R11'), findsNothing);
@@ -247,6 +323,8 @@ void main() {
       _room(id: 21, status: 2, level: 1),
     ]);
 
+    await _openLevel(tester, 'L1');
+
     expect(find.text('房间 R21'), findsOneWidget);
     expect(find.text('房间 R19'), findsOneWidget);
     expect(_top(tester, '房间 R21'), lessThan(_top(tester, '房间 R19')));
@@ -255,17 +333,16 @@ void main() {
     expect(find.text('完成时间未记录'), findsNWidgets(2));
   });
 
-  testWidgets('未定级房间落进「其他」选项卡，不会凭空消失', (tester) async {
+  testWidgets('未定级房间落进「其他」入口，不会凭空消失', (tester) async {
     await _pumpTeamTab(tester, [
       _room(id: 11, status: 0, level: 1),
       _room(id: 30, status: 0, level: null),
     ]);
 
-    expect(find.widgetWithText(Tab, '其他'), findsOneWidget);
+    expect(find.text('其他'), findsOneWidget);
     expect(find.text('房间 R30'), findsNothing);
 
-    await tester.tap(find.widgetWithText(Tab, '其他'));
-    await tester.pumpAndSettle();
+    await _openLevel(tester, '其他');
 
     expect(find.text('房间 R30'), findsOneWidget);
     expect(find.text('房间 R11'), findsNothing);
@@ -276,6 +353,8 @@ void main() {
       _room(id: 11, status: 0, level: 1),
       _room(id: 40, status: 1, level: 1),
     ]);
+
+    await _openLevel(tester, 'L1');
 
     expect(find.text('房间 R11'), findsOneWidget);
     expect(find.text('房间 R40'), findsNothing);
@@ -326,8 +405,10 @@ void main() {
     );
     await tester.pump();
 
-    // 只有「最先拿到贡献值」的那一个座位带皇冠，不是贡献值最高的座位
-    expect(find.text('👑'), findsOneWidget);
+    // 只有「最先拿到贡献值」的那一个座位戴奖励皇冠，不是贡献值最高的座位；
+    // 已结束房间的表头另有皇冠徽章
+    expect(find.byKey(const ValueKey('crown.reward')), findsOneWidget);
+    expect(find.byKey(const ValueKey('crown.room')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -367,7 +448,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('👑'), findsNothing);
+    expect(find.byKey(const ValueKey('crown.reward')), findsNothing);
+    expect(find.byKey(const ValueKey('crown.room')), findsNothing);
+    // 队长皇冠与房间是否结束无关
+    expect(find.byKey(const ValueKey('crown.leader')), findsOneWidget);
   });
 
   testWidgets('接口失败给出错误态与重试，不白屏', (tester) async {
@@ -405,7 +489,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('候补队列卡保留在选项卡内容底部', (tester) async {
+  testWidgets('候补队列卡留在我的团队页底部', (tester) async {
     await _pumpTeamTab(
       tester,
       [_room(id: 11, status: 0, level: 1)],

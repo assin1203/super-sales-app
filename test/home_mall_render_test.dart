@@ -35,7 +35,8 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<AuthProvider>.value(
         value: auth,
-        child: MaterialApp.router(theme: kqwTheme, routerConfig: appRouter(auth)),
+        child:
+            MaterialApp.router(theme: kqwTheme, routerConfig: appRouter(auth)),
       ),
     );
     await tester.pumpAndSettle();
@@ -43,11 +44,10 @@ void main() {
 
   testWidgets('登录后首页正常渲染', (tester) async {
     await pumpLoggedInApp(tester);
-    // 入房档位与积分礼包已从首页下线，房间统一从「我的团队」进入
-    expect(find.text('积分礼包'), findsNothing);
+    // 会员等级与任务中心已从首页下线；档位接口在测试环境失败 → 不渲染礼包卡
+    expect(find.text('会员等级'), findsNothing);
+    expect(find.text('任务中心'), findsNothing);
     expect(find.text('购买升级礼包'), findsNothing);
-    await tester.scrollUntilVisible(find.text('会员等级'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('会员等级'), findsOneWidget);
   });
 
   testWidgets('登录后商城页正常渲染', (tester) async {
@@ -60,15 +60,21 @@ void main() {
     expect(find.text('全部'), findsOneWidget);
   });
 
-  testWidgets('我的推荐页渲染（推广码 + 分享入口）', (tester) async {
+  testWidgets('我的推荐页渲染（海报 + 分享入口）', (tester) async {
     await pumpLoggedInApp(tester);
     final ctx = tester.element(find.byType(HomeTab));
     GoRouter.of(ctx).push('/referral');
     await tester.pumpAndSettle();
     expect(find.text('推广中心'), findsOneWidget);
-    expect(find.text('我的推广码'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('复制推广链接'), 200, scrollable: find.byType(Scrollable).first);
+    // 海报模版区在上、分享入口在下：ListView 懒加载，先滚到再断言
+    await tester.scrollUntilVisible(find.text('选择海报模版'), 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('选择海报模版'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('复制推广链接'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('复制推广链接'), findsOneWidget);
+    // 页尾「我的推广码」卡片已隐藏：推广码改印在海报二维码下方
+    expect(find.text('我的推广码'), findsNothing);
   });
 
   testWidgets('登录后首页展示申请 POS 机入口', (tester) async {
@@ -103,5 +109,17 @@ void main() {
     expect(find.text('已安装'), findsOneWidget);
     expect(find.text('添加新机器'), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
+  testWidgets('首页机器人入口：点击弹聊天对话框，可关闭', (tester) async {
+    await pumpLoggedInApp(tester);
+    await tester.tap(find.byKey(const ValueKey('robot-entry')));
+    await tester.pumpAndSettle();
+    // 默认直连线上客服，点开即聊天对话框（开场问候 + 关闭按钮）
+    expect(find.text('智能助手'), findsOneWidget);
+    expect(find.textContaining('有问题直接问我'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.text('智能助手'), findsNothing);
   });
 }

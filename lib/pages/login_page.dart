@@ -202,6 +202,14 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  // 注册入口：推广码必填，走独立的 /register 页
+                  Center(
+                    child: TextButton(
+                      onPressed: () => context.push('/register'),
+                      child: const Text('还没有账号？立即注册', style: TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
                   const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -283,7 +291,7 @@ class _LoginPageState extends State<LoginPage> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => showToast(context, '请联系管理员重置密码'),
+            onPressed: () => context.push('/forgot-password'),
             child: const Text('忘记密码？', style: TextStyle(fontSize: 13)),
           ),
         ),
