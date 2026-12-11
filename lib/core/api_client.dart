@@ -3,7 +3,8 @@ import 'package:dio/dio.dart';
 /// 后端地址。
 ///
 /// 默认指向生产环境：`https://zhy-api.citykafei.com` 的根路径就是后端
-/// （无 `/appApi`、`/api` 之类前缀，CORS 已放通）。本地联调时用
+/// （无 `/appApi`、`/api` 之类前缀，CORS 已放通；`ai.citykafei.com` 只承载
+/// 智能客服，不挂业务接口）。本地联调时用
 /// `flutter run --dart-define=API_BASE_URL=http://<ip>:3000` 覆盖。
 const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -125,6 +126,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
     Object? body,
+
     /// 重放时重建请求体（multipart 的 FormData 只能被消费一次）
     Object? Function()? rebuildBody,
 
