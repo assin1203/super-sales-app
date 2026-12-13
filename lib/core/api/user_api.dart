@@ -86,16 +86,19 @@ class UserApi {
         user: UserInfo.fromJson((json['user'] as Map).cast<String, dynamic>()),
       );
 
-  /// 注册（公开端点）：手机号已存在 → 409，推广码无效 → 400
+  /// 注册（公开端点）：验证码错误/过期 → 400，失败过多 → 429；
+  /// 手机号已存在 → 409，推广码无效 → 400（这两类前置失败不消费验证码）
   Future<RegisterResult> register(
     String phone,
     String password, {
+    required String code,
     String? inviteCode,
   }) async {
     final json = await _api.post<Map<String, dynamic>>(
       '/user/register',
       body: {
         'phone': phone,
+        'code': code,
         'password': password,
         if (inviteCode != null && inviteCode.isNotEmpty) 'inviteCode': inviteCode,
       },

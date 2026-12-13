@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../core/api/common_api.dart';
 import '../core/api/user_api.dart';
 import '../core/api_client.dart';
 import '../core/auth_provider.dart';
@@ -27,8 +30,9 @@ class _UpperCaseFormatter extends TextInputFormatter {
   }
 }
 
-/// 注册页：手机号 + 密码 + 推广码（必填），注册成功后自动登录（FR-1.x）
+/// 注册页：手机号 + 短信验证码 + 密码 + 推广码（必填），注册成功后自动登录（FR-1.x）
 ///
+/// 验证码由服务端在 `/user/register` 内强制校验并消费（一次性），本页只负责发送与随注册提交。
 /// 推广码是推荐关系绑定的唯一入口（`referrer_id` 创建后不可改），所以本页
 /// **强制必填**：空值不提交；服务端仍会对不存在的码返回 400「推广码无效」。
 class RegisterPage extends StatefulWidget {
@@ -43,6 +47,7 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final _phoneCtrl = TextEditingController();
+  final _codeCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   final _inviteCtrl = TextEditingController();
@@ -51,6 +56,9 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _obscure = true;
   bool _verified = false; // 滑块是否已通过
   bool _submitting = false;
+  bool _sendingCode = false;
+  int _countdown = 0; // 验证码重发倒计时（秒）
+  Timer? _timer;
   int _captchaNonce = 0; // 递增以重建滑块（刷新）
 
   /// 大陆手机号：11 位，1[3-9] 开头
@@ -60,7 +68,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _phoneCtrl.dispose();
+    _codeCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
     _inviteCtrl.dispose();
@@ -79,6 +89,50 @@ class _RegisterPageState extends State<RegisterPage> {
     if (phone.isEmpty) return '请输入手机号';
     if (!_phoneRe.hasMatch(phone)) return '手机号格式不正确';
     return null;
+  }
+
+  /// 与后端 DTO 同口径：6 位数字验证码
+  String? _validateCode(String? v) {
+    final code = v?.trim() ?? '';
+    if (code.isEmpty) return '请输入短信验证码';
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) return '请输入 6 位数字验证码';
+    return null;
+  }
+
+  /// 发送验证码：先本地校验手机号；429（冷却/当日上限，业务码 12900）照常走倒计时避免连点
+  Future<void> _sendCode() async {
+    final phone = _phoneCtrl.text.trim();
+    final err = _validatePhone(phone);
+    if (err != null) {
+      showToast(context, err);
+      return;
+    }
+    setState(() => _sendingCode = true);
+    try {
+      await commonApi.sendSms(phone);
+      if (!mounted) return;
+      showToast(context, '验证码已发送');
+      _startCountdown();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showToast(context, e.displayMessage);
+      if (e.code == 12900) _startCountdown();
+    } finally {
+      if (mounted) setState(() => _sendingCode = false);
+    }
+  }
+
+  void _startCountdown() {
+    _timer?.cancel();
+    setState(() => _countdown = 60);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      setState(() => _countdown--);
+      if (_countdown <= 0) t.cancel();
+    });
   }
 
   /// 与后端 DTO 同口径：8~64 位，须同时含字母和数字
@@ -111,15 +165,19 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
     final phone = _phoneCtrl.text.trim();
+    final code = _codeCtrl.text.trim();
     final password = _passwordCtrl.text;
     final inviteCode = _inviteCtrl.text.trim().toUpperCase();
 
     setState(() => _submitting = true);
     try {
-      await _users.register(phone, password, inviteCode: inviteCode);
+      await _users.register(phone, password, code: code, inviteCode: inviteCode);
     } on ApiException catch (e) {
       if (!mounted) return;
       showToast(context, e.displayMessage);
+      // 推广码无效（20005）发生在验证码消费之前：码仍有效，保留让用户改码重试；
+      // 其余失败清掉验证码（验证码错误可重填；建号失败则码已消费，需重新获取）
+      if (e.code != 20005) _codeCtrl.clear();
       // 手机号已被注册 / 推广码无效都让用户重新过滑块，避免脚本反复试码
       _resetCaptcha();
       return;
@@ -185,6 +243,48 @@ class _RegisterPageState extends State<RegisterPage> {
                     counter: SizedBox.shrink(),
                     border: OutlineInputBorder(),
                   ),
+                ),
+                const SizedBox(height: 16),
+                // 验证码输入 + 发送按钮：与 apply_machine_page 同款 Row 布局
+                // （suffixIcon 里塞 TextButton 会被 48px 约束挤到溢出，点击落不到按钮上）
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _codeCtrl,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        maxLength: 6,
+                        style: const TextStyle(fontSize: 15),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        validator: _validateCode,
+                        decoration: const InputDecoration(
+                          labelText: '短信验证码',
+                          prefixIcon: Icon(Icons.sms_outlined),
+                          counter: SizedBox.shrink(),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: (_countdown > 0 || _sendingCode) ? null : _sendCode,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text(
+                          _sendingCode ? '发送中' : (_countdown > 0 ? '${_countdown}s 后重发' : '获取验证码'),
+                          style: const TextStyle(fontSize: 12),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
