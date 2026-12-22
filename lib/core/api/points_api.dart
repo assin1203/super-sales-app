@@ -8,7 +8,7 @@ import '../request_no.dart';
 
 /// 积分中心接口（`/points/*`）。
 ///
-/// - 流水：`GET /points/flows`，`flowType` 1~10，支持日期区间
+/// - 流水：`GET /points/flows`，`flowType` 1~14，支持日期区间
 /// - 礼包：`GET /points/packages`，下单 `POST /points/packages/{id}/order`
 class PointsApi {
   PointsApi({ApiClient? client}) : _api = client ?? api;

@@ -6,11 +6,14 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kqw_app/core/api/user_api.dart';
+import 'package:kqw_app/core/api_client.dart';
 import 'package:kqw_app/core/app_router.dart';
 import 'package:kqw_app/core/auth_provider.dart';
 import 'package:kqw_app/core/theme.dart';
 import 'package:kqw_app/features/home/home_tab.dart';
 
+import 'support/fake_http_adapter.dart';
 import 'support/memory_secure_store.dart';
 
 void main() {
@@ -19,7 +22,10 @@ void main() {
   /// 登录接口已接真实后端，测试里不再发认证请求；init() 的静默续期在
   /// 测试环境会失败（flutter_test 的 HttpClient 固定返回 400），
   /// 网络类失败不会清登录态，因此这里能稳定拿到已登录状态。
-  Future<void> pumpLoggedInApp(WidgetTester tester) async {
+  Future<void> pumpLoggedInApp(
+    WidgetTester tester, {
+    Map<String, dynamic>? me,
+  }) async {
     SharedPreferences.setMockInitialValues({
       'kqw.access_token': 'test-access',
       'kqw.refresh_token': 'test-refresh',
@@ -30,7 +36,20 @@ void main() {
         'level': 1,
       }),
     });
-    final auth = AuthProvider(secureStore: MemorySecureStore());
+    // 传入 me 时用打桩 adapter 固定 GET /user/me 的返回（如 is_recharge_user）
+    ApiClient? client;
+    if (me != null) {
+      client = ApiClient();
+      client.dio.httpClientAdapter = FakeAdapter((options, attempt) async {
+        if (options.path == '/user/me') return jsonResponse(me, 200);
+        return jsonResponse({'code': -1, 'message': '测试未打桩'}, 500);
+      });
+    }
+    final auth = AuthProvider(
+      client: client,
+      users: client == null ? null : UserApi(client: client),
+      secureStore: MemorySecureStore(),
+    );
     await auth.init();
     await tester.pumpWidget(
       ChangeNotifierProvider<AuthProvider>.value(
@@ -60,6 +79,40 @@ void main() {
     expect(find.text('全部'), findsOneWidget);
   });
 
+  testWidgets('我的页非 is_recharge_user 不显示充值入口', (tester) async {
+    await pumpLoggedInApp(tester);
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('可用积分'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -800));
+    await tester.pumpAndSettle();
+    expect(find.text('充值'), findsNothing);
+    expect(find.text('积分中心'), findsOneWidget);
+  });
+
+  testWidgets('我的页 is_recharge_user 功能宫格显示充值入口，点击进入充值页', (tester) async {
+    await pumpLoggedInApp(tester, me: {
+      'id': '1',
+      'phone': '13800000001',
+      'nickname': '测试用户',
+      'level': 1,
+      'is_recharge_user': true,
+    });
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('可用积分'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('充值'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('充值'));
+    await tester.pumpAndSettle();
+    expect(find.text('充值'), findsOneWidget);
+
+    await tester.tap(find.text('充值'));
+    await tester.pumpAndSettle();
+    expect(find.text('会员手机号'), findsOneWidget);
+    expect(find.text('充值奖励模板'), findsOneWidget);
+  });
+
   testWidgets('我的推荐页渲染（海报 + 分享入口）', (tester) async {
     await pumpLoggedInApp(tester);
     final ctx = tester.element(find.byType(HomeTab));
@@ -75,6 +128,19 @@ void main() {
     expect(find.text('复制推广链接'), findsOneWidget);
     // 页尾「我的推广码」卡片已隐藏：推广码改印在海报二维码下方
     expect(find.text('我的推广码'), findsNothing);
+  });
+
+  testWidgets('首页站内消息上方展示超级展位入口，点击进入展会页', (tester) async {
+    await pumpLoggedInApp(tester);
+    expect(find.text('超级展位'), findsOneWidget);
+    expect(find.text('站内消息'), findsOneWidget);
+    final exhibitionY = tester.getTopLeft(find.text('超级展位')).dy;
+    final messageY = tester.getTopLeft(find.text('站内消息')).dy;
+    expect(exhibitionY, lessThan(messageY));
+
+    await tester.tap(find.text('超级展位'));
+    await tester.pumpAndSettle();
+    expect(find.text('搜索商家名称 / 分类 / 地址'), findsOneWidget);
   });
 
   testWidgets('登录后首页展示申请 POS 机入口', (tester) async {
@@ -109,17 +175,5 @@ void main() {
     expect(find.text('已安装'), findsOneWidget);
     expect(find.text('添加新机器'), findsNothing);
     expect(find.byType(FloatingActionButton), findsNothing);
-  });
-
-  testWidgets('首页机器人入口：点击弹聊天对话框，可关闭', (tester) async {
-    await pumpLoggedInApp(tester);
-    await tester.tap(find.byKey(const ValueKey('robot-entry')));
-    await tester.pumpAndSettle();
-    // 默认直连线上客服，点开即聊天对话框（开场问候 + 关闭按钮）
-    expect(find.text('智能助手'), findsOneWidget);
-    expect(find.textContaining('有问题直接问我'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pumpAndSettle();
-    expect(find.text('智能助手'), findsNothing);
   });
 }

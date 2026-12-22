@@ -135,18 +135,18 @@ Future<void> _openPage(WidgetTester tester, PosApi api) async {
 
 /// 机器号输入框失焦才触发档案查询（与现场手输完点下一个框等价）
 Future<void> _triggerSnLookup(WidgetTester tester) async {
-  await tester.tap(find.byType(TextFormField).at(1));
+  await tester.tap(find.byType(TextFormField).at(4));
   await tester.pumpAndSettle();
 }
 
 /// 填完姓名/手机号/身份证 → 核对已装机器 → 确认 → 提交
 ///
-/// 表单顺序：机器号 / 客户姓名 / 客户手机号 / 商户名称 / 身份证后 6 位 / 流量费备注 / 备注
+/// 表单顺序：客户姓名 / 身份证后 6 位 / 客户手机号 / 机器号 / 商户名称 / 流量费备注 / 备注
 Future<void> _fillPhoneAndSubmit(WidgetTester tester, String phone) async {
-  await tester.enterText(find.byType(TextFormField).at(1), '张三');
+  await tester.enterText(find.byType(TextFormField).at(0), '张三');
   await tester.enterText(find.byType(TextFormField).at(2), phone);
-  await tester.enterText(find.byType(TextFormField).at(3), '测试商户');
-  await tester.enterText(find.byType(TextFormField).at(4), '123456');
+  await tester.enterText(find.byType(TextFormField).at(4), '测试商户');
+  await tester.enterText(find.byType(TextFormField).at(1), '123456');
 
   // 核对是提交前的强制步骤：不确认就会被拦在提交之外
   await tester.tap(find.text('核对已装机器'));
@@ -160,6 +160,29 @@ Future<void> _fillPhoneAndSubmit(WidgetTester tester, String phone) async {
 }
 
 void main() {
+  testWidgets('安装POS机布局：姓名、身份证、电话号在最上面，其余字段往下排', (tester) async {
+    final api = _FakePosApi(
+      preview: const PendingInstallPreview(
+        found: false,
+        phone: '',
+        total: 0,
+        message: '',
+      ),
+    );
+    await _openPage(tester, api);
+
+    final nameY = tester.getTopLeft(find.text('客户姓名')).dy;
+    final idY = tester.getTopLeft(find.text('身份证号后 6 位')).dy;
+    final phoneY = tester.getTopLeft(find.text('客户手机号')).dy;
+    final modeY = tester.getTopLeft(find.text('安装方式')).dy;
+    final snY = tester.getTopLeft(find.text('机器号')).dy;
+
+    expect(nameY, lessThan(idY));
+    expect(idY, lessThan(phoneY));
+    expect(phoneY, lessThan(modeY));
+    expect(modeY, lessThan(snY));
+  });
+
   testWidgets('一个号码有多台待装：弹窗选一台，只装选中的那条', (tester) async {
     final first = _pending(applyId: '11', merchantName: '王记便利店');
     final second = _pending(applyId: '12', merchantName: '李记超市');
@@ -275,10 +298,10 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(0), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
-    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
     await tester.tap(find.text('确认添加'));
     await tester.pumpAndSettle();
 
@@ -309,10 +332,10 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(0), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
-    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -346,10 +369,10 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(0), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
-    await tester.enterText(find.byType(TextFormField).at(4), '12345x');
+    await tester.enterText(find.byType(TextFormField).at(4), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(1), '12345x');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -377,10 +400,10 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(0), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
-    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -407,10 +430,10 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(1), '张三');
+    await tester.enterText(find.byType(TextFormField).at(0), '张三');
     await tester.enterText(find.byType(TextFormField).at(2), '13900001111');
-    await tester.enterText(find.byType(TextFormField).at(3), '王记便利店');
-    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '王记便利店');
+    await tester.enterText(find.byType(TextFormField).at(1), '123456');
 
     await tester.tap(find.text('核对已装机器'));
     await tester.pumpAndSettle();
@@ -450,7 +473,7 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9400001');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9400001');
     await _triggerSnLookup(tester);
     // 查档结论是「台账里没有这台机器」：信息卡片当场给出提示
     expect(find.text('未查到机具信息'), findsWidgets);
@@ -482,7 +505,7 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9100001');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9100001');
     await _triggerSnLookup(tester);
 
     // 输完机号就该看到台账流量费：备注输入框已带上，信息卡片里也有同一条
@@ -516,7 +539,7 @@ void main() {
     await _openPage(tester, api);
     // 业务员按现场情况手填（如「流量费孔出、月租 8 元」），台账金额不能把它顶掉
     await tester.enterText(find.byType(TextFormField).at(5), '月租 8 元，孔出');
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9200002');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9200002');
     await _triggerSnLookup(tester);
 
     expect(find.text('月租 8 元，孔出'), findsOneWidget);
@@ -552,18 +575,18 @@ void main() {
     );
 
     await _openPage(tester, api);
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300001');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9300001');
     await _triggerSnLookup(tester);
     expect(find.text('流量费 5.00 元'), findsNWidgets(2));
 
     // 换成另一台：自动带出的那条跟着换，不会把上一台的金额带过去
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300002');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9300002');
     await _triggerSnLookup(tester);
     expect(find.text('流量费 8.00 元'), findsNWidgets(2));
     expect(find.text('流量费 5.00 元'), findsNothing);
 
     // 换到台账里没有的机号：自动带出的值清空，业务员顶多再手填
-    await tester.enterText(find.byType(TextFormField).at(0), 'SN9300003');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SN9300003');
     await _triggerSnLookup(tester);
     expect(find.text('流量费 8.00 元'), findsNothing);
   });
