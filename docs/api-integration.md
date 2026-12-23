@@ -21,7 +21,7 @@
 | --- | --- | --- | --- |
 | 认证 | `POST /user/login` | `user_api.dart#login` | `login_page.dart` |
 | 认证 | `POST /user/login/code`（手机号 + 短信验证码，验证码先调 `POST /common/sms/send`；未注册 → 20001「请先注册」，验证码错/过期 → 400，失败过多 → 429） | `user_api.dart#loginByCode` | `login_page.dart` 验证码登录形态 |
-| 认证 | `POST /user/register` | `user_api.dart#register` | 仅 service 层保留（注册页未做） |
+| 认证 | `POST /user/register`（手机号 + 短信验证码 + 密码 + 推广码必填；验证码由服务端强制校验并消费，错/过期 → 400，失败过多 → 429） | `user_api.dart#register` | `register_page.dart`（含验证码发送倒计时） |
 | 认证 | `POST /user/refresh` | `user_api.dart#refresh` | `auth_provider.dart` 静默续期 / 401 重放 |
 | 认证 | `POST /user/logout` | `user_api.dart#logout` | `me_tab.dart` 退出登录 |
 | 资料 | `GET /user/me` | `user_api.dart#me` | `auth_provider.dart#loadProfile` → 首页/我的/资料页；`lv1ReferrerNickname` / `lv2ReferrerNickname` 是 **L1/L2 等级推荐人**昵称——沿推荐链由近及远第一个等级达标的上级（未达标则不绑），与贡献值命中的「有房上线」解耦（团队页选项卡「L1 张三」） |

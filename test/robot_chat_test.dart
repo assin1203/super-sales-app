@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kqw_app/core/robot_chat_api.dart';
-import 'package:kqw_app/features/home/robot_chat_dialog.dart';
+import 'package:kqw_app/pages/robot_chat_page.dart';
 
 import 'support/fake_http_adapter.dart';
 
-/// 本地机器人客服（ai-customer-service）客户端与聊天对话框。
+/// 本地机器人客服（ai-customer-service）客户端与整页会话。
 ///
 /// 响应外壳 `{code, message, data}`：code=0 成功；对话答案在 data.answer，
 /// handoff=true 表示知识库外拒答（话术里带「联系管理员」）。
@@ -17,12 +17,12 @@ void main() {
           ..httpClientAdapter = adapter,
       );
 
-  Map<String, dynamic> chatData() => {
+  Map<String, dynamic> chatData({String? answer}) => {
         'code': 0,
         'message': 'ok',
         'data': {
           'sessionId': 's1',
-          'answer': '退款审核通过后 3 个工作日内原路退回。\n来源：《退款与售后政策》',
+          'answer': answer ?? '退款审核通过后 3 个工作日内原路退回。\n来源：《退款与售后政策》',
           'handoff': false,
           'sources': [
             {'title': '退款与售后政策', 'score': 0.71},
@@ -66,7 +66,8 @@ void main() {
         jsonResponse({'code': 50001, 'message': '服务繁忙'}, 500)));
     await expectLater(
       busy.chat(sessionId: 's1', message: 'hi'),
-      throwsA(isA<RobotChatException>().having((e) => e.message, 'message', '服务繁忙')),
+      throwsA(isA<RobotChatException>()
+          .having((e) => e.message, 'message', '服务繁忙')),
     );
 
     final down = apiWith(FakeAdapter((options, _) async {
@@ -83,28 +84,16 @@ void main() {
     );
   });
 
-  testWidgets('聊天对话框：发问上屏并展示服务回答，可关闭', (tester) async {
+  testWidgets('整页会话：发问上屏并展示服务回答', (tester) async {
     final api = apiWith(FakeAdapter((options, _) async {
       if (options.path == '/api/chat') return jsonResponse(chatData(), 200);
       return jsonResponse({'code': 50001, 'message': '服务繁忙'}, 500);
     }));
 
     await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: FilledButton(
-              onPressed: () =>
-                  showRobotChatDialog(context, sessionId: 's1', api: api),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
+      home: RobotChatPage(sessionId: 's1', api: api),
     ));
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
-    // 开场问候 + 标题
+    // 页面标题 + 开场问候
     expect(find.text('智能助手'), findsOneWidget);
     expect(find.textContaining('智能助手，有问题直接问我'), findsOneWidget);
 
@@ -114,10 +103,6 @@ void main() {
     // 用户气泡与服务回答气泡都在
     expect(find.text('退款几天到账？'), findsOneWidget);
     expect(find.textContaining('3 个工作日'), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pumpAndSettle();
-    expect(find.text('智能助手'), findsNothing);
   });
 
   testWidgets('服务不可达：错误作为机器人气泡展示，不崩页', (tester) async {
@@ -130,24 +115,35 @@ void main() {
     }));
 
     await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: FilledButton(
-              onPressed: () =>
-                  showRobotChatDialog(context, sessionId: 's1', api: api),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      ),
+      home: RobotChatPage(sessionId: 's1', api: api),
     ));
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '在吗');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
     expect(find.textContaining('连不上客服服务'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('消息区自动定位到最新回复，不留在顶部', (tester) async {
+    // 长回答把内容撑出视口，才能验证「跟到最新」而不是巧合停在底部
+    final longAnswer = List.filled(24, '退款审核通过后 3 个工作日内原路退回。').join('\n');
+    final api = apiWith(FakeAdapter(
+        (options, _) async => jsonResponse(chatData(answer: longAnswer), 200)));
+
+    await tester.pumpWidget(MaterialApp(
+      home: RobotChatPage(sessionId: 's1', api: api),
+    ));
+    await tester.enterText(find.byType(TextField), '退款几天到账？');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+
+    final scrollable = tester.state<ScrollableState>(find.descendant(
+      of: find.byKey(const ValueKey('robot-messages')),
+      matching: find.byType(Scrollable),
+    ));
+    expect(scrollable.position.maxScrollExtent, greaterThan(0),
+        reason: '长回答应超出视口');
+    expect(scrollable.position.pixels,
+        moreOrLessEquals(scrollable.position.maxScrollExtent, epsilon: 1));
   });
 }

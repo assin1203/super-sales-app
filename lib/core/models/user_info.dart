@@ -21,6 +21,7 @@ class UserInfo {
     this.lv2ReferrerNickname,
     this.status = 1,
     this.canInstall = false,
+    this.isRechargeUser = false,
     this.tradePasswordSet = false,
     this.regSource = 1,
     this.createdAt,
@@ -65,6 +66,10 @@ class UserInfo {
   /// 「我的」据此决定是否展示「安装POS」入口；登录快照不含该字段，缺省 false。
   final bool canInstall;
 
+  /// 是否可充值用户：后台 `user.is_recharge_user` 开关（接口字段 `is_recharge_user`），
+  /// 「我的」据此决定是否展示「充值」入口；登录快照不含该字段，缺省 false。
+  final bool isRechargeUser;
+
   /// 是否已设置交易密码：设置页显示状态，转赠/兑换页决定要不要弹输入框
   final bool tradePasswordSet;
 
@@ -91,6 +96,7 @@ class UserInfo {
       lv2ReferrerNickname: json['lv2ReferrerNickname'] as String?,
       status: (json['status'] as num?)?.toInt() ?? 1,
       canInstall: json['canInstall'] as bool? ?? false,
+      isRechargeUser: _asBool(json['is_recharge_user'] ?? json['isRechargeUser']),
       tradePasswordSet: json['tradePasswordSet'] as bool? ?? false,
       regSource: (json['regSource'] as num?)?.toInt() ?? 1,
       createdAt: DateTime.tryParse('${json['createdAt'] ?? ''}'),
@@ -114,10 +120,15 @@ class UserInfo {
         'lv2ReferrerNickname': lv2ReferrerNickname,
         'status': status,
         'canInstall': canInstall,
+        'isRechargeUser': isRechargeUser,
         'tradePasswordSet': tradePasswordSet,
         'regSource': regSource,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       };
+
+  /// 兼容 bool / 0-1 / 字符串布尔：后端字段类型不统一时不至于整段解析失败
+  static bool _asBool(Object? value) =>
+      value == true || value == 1 || value == '1' || value == 'true';
 
   /// 手机号脱敏展示：138****0001
   String get maskedPhone => phone.length >= 7
@@ -167,6 +178,7 @@ class UserInfo {
         status: status,
         // 后台装机开关不在资料编辑范围内，必须原样透传，否则保存资料后入口会消失
         canInstall: canInstall,
+        isRechargeUser: isRechargeUser,
         tradePasswordSet: tradePasswordSet,
         regSource: regSource,
         createdAt: createdAt,

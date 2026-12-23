@@ -19,13 +19,11 @@ import '../../core/models/notice_item.dart';
 import '../../core/models/points_summary.dart';
 import '../../core/models/room_package.dart';
 import '../../core/models/task_item.dart';
-import '../../core/robot_chat_api.dart';
 import '../../core/theme.dart';
 import '../../core/toast.dart';
 import '../../core/widgets/async_view.dart';
 import '../../core/widgets/unread_badge.dart';
 import '../team/enter_room_flow.dart';
-import 'robot_chat_dialog.dart';
 
 /// 首页：广告轮播 / 购买升级礼包 / 机器达标监控 / 平台公告
 ///
@@ -157,116 +155,106 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            // 首页没有 AppBar，列表从屏幕顶端开始，需自己让出状态栏高度，
-            // 否则顶部轮播图会被系统状态栏压住。
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).padding.top + 20,
-              bottom: 24,
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        // 首页没有 AppBar，列表从屏幕顶端开始，需自己让出状态栏高度，
+        // 否则顶部轮播图会被系统状态栏压住。
+        padding: EdgeInsets.only(
+          top: MediaQuery.of(context).padding.top + 20,
+          bottom: 24,
+        ),
+        children: [
+          _AdCarousel(banners: _banners),
+          const SizedBox(height: 12),
+          _exhibitionEntryCard(),
+          _messageEntryCard(),
+          _applyEntryCard(),
+          _noticeCard(),
+          // 购买升级礼包：只展示「未购买」的档位，买过的整卡不出现
+          for (final pkg in _roomPackages.where((p) => !p.purchased))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: _giftCard(context, pkg),
             ),
-            children: [
-              _AdCarousel(banners: _banners),
-              const SizedBox(height: 12),
-              _messageEntryCard(),
-              _applyEntryCard(),
-              _noticeCard(),
-              // 购买升级礼包：只展示「未购买」的档位，买过的整卡不出现
-              for (final pkg in _roomPackages.where((p) => !p.purchased))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: _giftCard(context, pkg),
+          const SizedBox(height: 12),
+          // 会员等级与任务中心入口按运营要求暂时下线（组件保留，恢复时加回这两行）
+          _machineMonitor(context),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Center(
+                child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-              const SizedBox(height: 12),
-              // 会员等级与任务中心入口按运营要求暂时下线（组件保留，恢复时加回这两行）
-              _machineMonitor(context),
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Center(
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        // 机器人悬浮入口：右下角，点击弹助手对话框
-        Positioned(right: 16, bottom: 16, child: _robotButton()),
-      ],
-    );
-  }
-
-  /// 机器人悬浮按钮：白圆底 + 机器人图标，点击弹助手对话框
-  Widget _robotButton() {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: const ValueKey('robot-entry'),
-        borderRadius: BorderRadius.circular(28),
-        onTap: _showRobotDialog,
-        child: Container(
-          width: 56,
-          height: 56,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
               ),
-            ],
-          ),
-          child: Image.asset('assets/icons/robot.png', fit: BoxFit.contain),
-        ),
+            ),
+        ],
       ),
     );
   }
 
-  /// 机器人入口：默认直连线上客服（https://ai.citykafei.com），点开即聊天；
-  /// 显式注入空 ROBOT_BASE_URL 时回落占位说明对话框
-  Future<void> _showRobotDialog() {
-    if (robotBaseUrl.isNotEmpty) {
-      final userId = context.read<AuthProvider>().user?.id;
-      return showRobotChatDialog(context,
-          sessionId: 'app-${userId ?? 'guest'}');
-    }
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        contentPadding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('assets/icons/robot.png', width: 72, height: 72),
-            const SizedBox(height: 12),
-            const Text('智能助手',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            const Text(
-              '你好！我是超级展业智能助手。\n更多能力陆续上线中，敬请期待。',
-              textAlign: TextAlign.center,
-              style:
-                  TextStyle(fontSize: 13, color: Colors.black54, height: 1.6),
+  // ---------- 超级展位入口（商家名录） ----------
+
+  /// 位于「站内消息」上方：点击进入商家列表，查看商家详情并留言
+  Widget _exhibitionEntryCard() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => context.push('/exhibition'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Color(0xFFFFF3F0), Colors.white],
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('知道了'),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFEDEFF3)),
           ),
-        ],
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [kqwPrimary, kqwAccent]),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.storefront_rounded,
+                    size: 22, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '超级展位',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1F2430)),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      '逛商家名录 · 查看商家详情与留言',
+                      style: TextStyle(
+                          fontSize: 12, color: Color(0xFF8A94A6)),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right,
+                  size: 20, color: Color(0xFFB6BDC9)),
+            ],
+          ),
+        ),
       ),
     );
   }
