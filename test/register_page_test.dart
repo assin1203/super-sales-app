@@ -28,6 +28,9 @@ void main() {
             'inviteCode': 'NEWCODE8',
           }, 201);
         }
+        if (options.path == '/common/sms/send') {
+          return jsonResponse({'expireSeconds': 300}, 200);
+        }
         if (options.path == '/user/login') {
           return jsonResponse({
             'accessToken': 'access-token',
@@ -78,18 +81,20 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 表单顺序：手机号 / 密码 / 确认密码 / 推广码
+  /// 表单顺序：手机号 / 短信验证码 / 密码 / 确认密码 / 推广码
   Future<void> fillForm(
     WidgetTester tester, {
     String phone = '13800000009',
+    String code = '123456',
     String password = 'Passw0rd',
     String? confirm,
     String invite = 'k7qx2m9a',
   }) async {
     await tester.enterText(find.byType(TextFormField).at(0), phone);
-    await tester.enterText(find.byType(TextFormField).at(1), password);
-    await tester.enterText(find.byType(TextFormField).at(2), confirm ?? password);
-    await tester.enterText(find.byType(TextFormField).at(3), invite);
+    await tester.enterText(find.byType(TextFormField).at(1), code);
+    await tester.enterText(find.byType(TextFormField).at(2), password);
+    await tester.enterText(find.byType(TextFormField).at(3), confirm ?? password);
+    await tester.enterText(find.byType(TextFormField).at(4), invite);
     await tester.pumpAndSettle();
   }
 
@@ -120,6 +125,7 @@ void main() {
     expect(reg, hasLength(1));
     expect((reg.single.data as Map)['inviteCode'], 'K7QX2M9A');
     expect((reg.single.data as Map)['phone'], '13800000009');
+    expect((reg.single.data as Map)['code'], '123456');
 
     // 注册接口不签发 token：随后用同一组凭证静默登录
     final login = calls.where((c) => c.path == '/user/login').toList();
@@ -174,6 +180,46 @@ void main() {
 
     expect(find.text('两次输入的密码不一致'), findsOneWidget);
     expect(calls.where((c) => c.path == '/user/register'), isEmpty);
+  });
+
+  testWidgets('验证码为空：被表单校验拦下，一条注册请求都不发', (tester) async {
+    await pumpRegister(tester);
+    await fillForm(tester, code: '');
+    await passCaptcha(tester);
+    await tapSubmit(tester);
+
+    expect(find.text('请输入短信验证码'), findsOneWidget);
+    expect(calls.where((c) => c.path == '/user/register'), isEmpty);
+  });
+
+  testWidgets('验证码不足 6 位：被表单校验拦下', (tester) async {
+    await pumpRegister(tester);
+    await fillForm(tester, code: '123');
+    await passCaptcha(tester);
+    await tapSubmit(tester);
+
+    expect(find.text('请输入 6 位数字验证码'), findsOneWidget);
+    expect(calls.where((c) => c.path == '/user/register'), isEmpty);
+  });
+
+  testWidgets('获取验证码：调 /common/sms/send 并进入 60s 倒计时，结束后恢复可点', (tester) async {
+    await pumpRegister(tester);
+    await tester.enterText(find.byType(TextFormField).at(0), '13800000009');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('获取验证码'));
+    // 倒计时是周期 Timer，不能 pumpAndSettle（会一路把倒计时跑完）；逐帧等异步响应
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final sent = calls.where((c) => c.path == '/common/sms/send').toList();
+    expect(sent, hasLength(1));
+    expect((sent.single.data as Map)['phone'], '13800000009');
+    expect(find.text('59s 后重发'), findsOneWidget);
+
+    // 走完剩余 59s：倒计时归零、Timer 自行取消，按钮恢复「获取验证码」
+    await tester.pump(const Duration(seconds: 59));
+    expect(find.text('获取验证码'), findsOneWidget);
   });
 
   testWidgets('登录页有「立即注册」入口', (tester) async {

@@ -233,6 +233,36 @@ class InstallFormFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // 实名信息置顶：客户姓名 → 身份证 → 电话号，其余字段往下排
+        if (contactNameController != null)
+          installField(
+            '客户姓名',
+            required: true,
+            child: TextFormField(
+              controller: contactNameController,
+              textInputAction: TextInputAction.next,
+              inputFormatters: [LengthLimitingTextInputFormatter(20)],
+              validator: contactNameValidator,
+              decoration: installInputDecoration('与身份证一致的客户姓名'),
+            ),
+          ),
+        if (idTailController != null)
+          installField(
+            '身份证号后 6 位',
+            required: true,
+            child: TextFormField(
+              controller: idTailController,
+              textInputAction: TextInputAction.next,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9Xx]')),
+                LengthLimitingTextInputFormatter(6),
+              ],
+              validator: idTailValidator,
+              decoration: installInputDecoration('客户身份证号最后 6 位（末位可为 X）'),
+            ),
+          ),
+        if (phoneField != null) phoneField!,
+        if (identityCheck != null) identityCheck!,
         installField(
           '安装方式',
           child: Align(
@@ -271,36 +301,7 @@ class InstallFormFields extends StatelessWidget {
           ),
         ),
         if (machineInfo != null) machineInfo!,
-        if (contactNameController != null)
-          installField(
-            '客户姓名',
-            required: true,
-            child: TextFormField(
-              controller: contactNameController,
-              textInputAction: TextInputAction.next,
-              inputFormatters: [LengthLimitingTextInputFormatter(20)],
-              validator: contactNameValidator,
-              decoration: installInputDecoration('与身份证一致的客户姓名'),
-            ),
-          ),
-        if (phoneField != null) phoneField!,
         if (merchantField != null) merchantField!,
-        if (idTailController != null)
-          installField(
-            '身份证号后 6 位',
-            required: true,
-            child: TextFormField(
-              controller: idTailController,
-              textInputAction: TextInputAction.next,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9Xx]')),
-                LengthLimitingTextInputFormatter(6),
-              ],
-              validator: idTailValidator,
-              decoration: installInputDecoration('客户身份证号最后 6 位（末位可为 X）'),
-            ),
-          ),
-        if (identityCheck != null) identityCheck!,
         installField('品牌', child: _brandField()),
         installField('类型', child: _typeField()),
         installField(

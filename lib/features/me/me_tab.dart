@@ -423,7 +423,10 @@ class _MeTabState extends State<MeTab> {
   Widget _featureGrid(BuildContext context) {
     // 「安装POS」入口由后台 user.can_install 开关控制显隐
     // （后台：POST /admin/users/{id}/can-install，C 端见 UserInfo.canInstall）
-    final canInstall = context.watch<AuthProvider>().user?.canInstall ?? false;
+    final user = context.watch<AuthProvider>().user;
+    final canInstall = user?.canInstall ?? false;
+    // 充值入口仅对后台标记的 is_recharge_user 用户展示
+    final canRecharge = user?.isRechargeUser ?? false;
 
     final entries = <_GridEntry>[
       // 站内消息排第一：团队长绑定的装机人靠这里看下级装机申请，红点=未读数
@@ -438,10 +441,13 @@ class _MeTabState extends State<MeTab> {
       _GridEntry(Icons.point_of_sale, '我的机器', () => context.push('/machines')),
       _GridEntry(Icons.qr_code, '推荐海报', () => context.push('/referral')),
       _GridEntry(Icons.location_on, '收货地址', () => context.push('/addresses')),
-      _GridEntry(Icons.headset_mic, '帮助与客服', () => showToast(context, '功能开发中')),
+      _GridEntry(Icons.smart_toy, '智能客服', () => context.push('/robot-chat')),
       if (canInstall)
         _GridEntry(
             Icons.install_desktop, '安装POS', () => context.push('/machine/add')),
+      if (canRecharge)
+        _GridEntry(Icons.account_balance_wallet_outlined, '充值',
+            () => context.push('/recharge')),
     ];
 
     final rows = <Widget>[];

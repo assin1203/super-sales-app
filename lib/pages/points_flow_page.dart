@@ -33,7 +33,7 @@ class _PointsFlowPageState extends State<PointsFlowPage> {
   /// 请求代次：切筛选/下拉刷新会自增，旧响应回来时代次不匹配就丢弃
   int _requestId = 0;
 
-  /// null = 全部，其余为后端 flowType 1~10
+  /// null = 全部，其余为后端 flowType 1~14
   int? _flowType;
 
   @override

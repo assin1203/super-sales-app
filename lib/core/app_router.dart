@@ -9,6 +9,8 @@ import '../features/team/team_tab.dart';
 import '../pages/add_machine_page.dart';
 import '../pages/addresses_page.dart';
 import '../pages/apply_machine_page.dart';
+import '../pages/exhibition_detail_page.dart';
+import '../pages/exhibition_page.dart';
 import '../pages/forgot_password_page.dart';
 import '../pages/login_page.dart';
 import '../pages/machines_page.dart';
@@ -21,8 +23,10 @@ import '../pages/points_center_page.dart';
 import '../pages/points_flow_page.dart';
 import '../pages/points_transfer_page.dart';
 import '../pages/profile_page.dart';
+import '../pages/recharge_page.dart';
 import '../pages/referral_page.dart';
 import '../pages/register_page.dart';
+import '../pages/robot_chat_page.dart';
 import '../pages/room_detail_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/trade_password_page.dart';
@@ -62,7 +66,8 @@ GoRouter appRouter(
         builder: (context, state) => const RegisterPage(),
       ),
       ShellRoute(
-        builder: (context, state, child) => ShellLayout(enableDialogs: enableDialogs, child: child),
+        builder: (context, state, child) =>
+            ShellLayout(enableDialogs: enableDialogs, child: child),
         routes: [
           GoRoute(path: '/', builder: (c, s) => const HomeTab()),
           GoRoute(path: '/mall', builder: (c, s) => const MallTab()),
@@ -77,15 +82,24 @@ GoRouter appRouter(
           path: '/points/transfer',
           builder: (c, s) => const PointsTransferPage()),
       GoRoute(path: '/points-flow', builder: (c, s) => const PointsFlowPage()),
+      // 超级展位：首页「站内消息」上方入口进入，商家列表 → 商家详情（可留言）
+      GoRoute(path: '/exhibition', builder: (c, s) => const ExhibitionPage()),
+      GoRoute(
+        path: '/exhibition/:id',
+        builder: (c, s) =>
+            ExhibitionDetailPage(merchantId: s.pathParameters['id']!),
+      ),
       // 站内消息：装机提醒等业务通知，从首页铃铛与「我的」宫格进入
       GoRoute(path: '/messages', builder: (c, s) => const MessagesPage()),
       GoRoute(
         path: '/messages/:id',
-        builder: (c, s) => MessageDetailPage(messageId: s.pathParameters['id']!),
+        builder: (c, s) =>
+            MessageDetailPage(messageId: s.pathParameters['id']!),
       ),
       GoRoute(path: '/orders', builder: (c, s) => const OrdersPage()),
       GoRoute(path: '/addresses', builder: (c, s) => const AddressesPage()),
       GoRoute(path: '/referral', builder: (c, s) => const ReferralPage()),
+      GoRoute(path: '/recharge', builder: (c, s) => const RechargePage()),
       // 资料编辑需要登录：未登录直接落登录页，不构建资料页；
       // auth 是 refreshListenable，页内会话失效被清也会触发 redirect 弹回
       GoRoute(
@@ -96,8 +110,7 @@ GoRouter appRouter(
       GoRoute(path: '/machines', builder: (c, s) => const MachinesPage()),
       GoRoute(path: '/machine/add', builder: (c, s) => const AddMachinePage()),
       GoRoute(
-          path: '/machine/apply',
-          builder: (c, s) => const ApplyMachinePage()),
+          path: '/machine/apply', builder: (c, s) => const ApplyMachinePage()),
       GoRoute(path: '/packages', builder: (c, s) => const PackagesPage()),
       GoRoute(path: '/password', builder: (c, s) => const PasswordPage()),
       GoRoute(path: '/settings', builder: (c, s) => const SettingsPage()),
@@ -105,10 +118,10 @@ GoRouter appRouter(
           path: '/trade-password',
           builder: (c, s) => const TradePasswordPage()),
       GoRoute(
-          path: '/phone/rebind',
-          builder: (c, s) => const PhoneRebindPage()),
-      GoRoute(
-          path: '/my-team', builder: (c, s) => const MyTeamPage()),
+          path: '/phone/rebind', builder: (c, s) => const PhoneRebindPage()),
+      GoRoute(path: '/my-team', builder: (c, s) => const MyTeamPage()),
+      // 智能客服：整页会话（原首页悬浮弹窗改到此），从「我的」宫格进入
+      GoRoute(path: '/robot-chat', builder: (c, s) => const RobotChatPage()),
       GoRoute(
         path: '/room/:roomId',
         builder: (c, s) => RoomDetailPage(roomId: s.pathParameters['roomId']!),
